@@ -754,3 +754,98 @@ body.modal-open{overflow:hidden}
  .admin-library-pagination{gap:5px;padding:5px}
  .admin-library-pagination button{min-width:54px;padding:0 7px}
 }
+
+
+/* ComicBox Admin Mobile UX v1.9 */
+@media(max-width:700px){
+  /* Compact global header without wrapping the connection label */
+  .topbar{height:56px;min-height:56px;padding:0 10px;gap:8px;overflow:hidden}
+  .global-back-button{flex:0 0 auto;min-width:42px}
+  .brand{min-width:0;gap:7px;font-size:16px;white-space:nowrap}
+  .brand-mark{width:38px;height:38px;flex:0 0 38px}
+  .top-actions{flex:0 0 auto;gap:6px;margin-left:auto}
+  .top-actions .status{width:9px;overflow:hidden;font-size:0;white-space:nowrap}
+  .top-actions .status i{width:8px;height:8px;margin:0}
+  .top-actions .header-action-button{width:38px;height:38px;min-width:38px;padding:0;display:grid;place-items:center}
+  .top-actions .header-action-button svg{width:19px;height:19px}
+
+  /* Turn the desktop sidebar into a compact, horizontally scrollable mobile nav.
+     This avoids the narrow fixed rail stealing valuable phone screen width. */
+  #admin-view.admin-page{display:block!important;min-height:calc(100dvh - 56px);width:100%;overflow-x:clip}
+  #admin-view .admin-sidebar{
+    position:static!important;inset:auto!important;width:100%!important;height:auto!important;
+    min-height:0!important;margin:0;padding:9px 10px 10px!important;
+    display:block!important;border-right:0!important;border-bottom:1px solid #2b303c;
+    background:#15171e;overflow:hidden;
+  }
+  #admin-view .admin-sidebar-brand{display:flex;align-items:center;padding:0 4px 9px;gap:8px}
+  #admin-view .admin-brand-logo{width:30px;height:30px;flex:0 0 30px}
+  #admin-view .admin-sidebar-brand strong{font-size:13px}
+  #admin-view .admin-sidebar-brand small{display:none}
+  #admin-view .admin-nav-label,#admin-view .admin-sidebar-bottom{display:none!important}
+  #admin-view .admin-nav{
+    display:flex!important;flex-direction:row!important;gap:6px;padding:0 0 2px;
+    width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  }
+  #admin-view .admin-nav::-webkit-scrollbar{display:none}
+  #admin-view .admin-nav button{
+    display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;
+    height:36px;min-height:36px;padding:0 11px;gap:6px;border:1px solid #303644;
+    border-radius:9px;background:#1c202a;color:#aeb6c6;font-size:11px;white-space:nowrap;
+  }
+  #admin-view .admin-nav button span{font-size:13px;line-height:1}
+  #admin-view .admin-nav button.active{
+    border-color:#62548c;background:linear-gradient(135deg,#352d4e,#28243a);
+    color:#e7ddff;box-shadow:inset 0 0 0 1px rgba(173,151,240,.08);
+  }
+  #admin-view .admin-main{display:block!important;width:100%;min-width:0;margin:0!important;grid-column:auto}
+  #admin-view .admin-header{
+    min-height:0;padding:15px 16px 14px;display:flex;align-items:center;
+    justify-content:space-between;gap:10px;
+  }
+  #admin-view .admin-breadcrumb{font-size:9px;letter-spacing:1.2px}
+  #admin-view .admin-header h1{font-size:22px;line-height:1.3;margin:5px 0 3px}
+  #admin-view .admin-header p{font-size:12px;line-height:1.45}
+  #admin-view .admin-header-actions{max-width:42%;align-items:flex-end}
+  #admin-view .admin-content{width:100%;max-width:none;padding:13px 12px 30px;margin:0}
+  #admin-view .admin-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #admin-view .admin-stat-card{padding:13px 12px 11px;border-radius:13px;min-width:0}
+  #admin-view .admin-stat-top{font-size:11px;gap:6px}
+  #admin-view .stat-icon{width:29px;height:29px;flex:0 0 29px}
+  #admin-view .admin-stat-card>strong{font-size:23px;line-height:1.2;overflow-wrap:anywhere}
+  #admin-view .admin-stat-card>strong.stat-online{font-size:15px}
+  #admin-view .admin-stat-card>small{font-size:10px;line-height:1.4}
+  #admin-view .stat-foot{font-size:9px;gap:4px}
+  #admin-view .admin-dashboard-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  #admin-view .admin-wide{grid-column:auto}
+  #admin-view .admin-card{padding:14px;border-radius:13px;min-width:0}
+  #admin-view .admin-card-heading{gap:8px;align-items:flex-start}
+  #admin-view .admin-card-heading h2{font-size:16px}
+  #admin-view .admin-card-heading p{font-size:11px}
+  #admin-view .scan-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:13px 0}
+  #admin-view .scan-summary>div{padding:10px 8px;min-width:0}
+  #admin-view .scan-summary strong{font-size:clamp(14px,4.5vw,20px);overflow-wrap:anywhere}
+  #admin-view .scan-summary small{font-size:9px}
+  #admin-view .admin-card-foot{font-size:10px;gap:8px;flex-wrap:wrap}
+  #admin-view .admin-table-wrap,#admin-view .admin-library-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #admin-view .admin-table{min-width:620px}
+  #admin-view input:not([type=checkbox]):not([type=radio]),#admin-view select,#admin-view textarea{
+    max-width:100%;font-size:14px;
+  }
+  #admin-view .admin-settings-grid,#admin-view .admin-gallery-settings-grid{grid-template-columns:minmax(0,1fr)}
+  #admin-view .admin-modal{width:calc(100vw - 20px);max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px);padding:16px;border-radius:14px}
+}
+@media(max-width:390px){
+  #admin-view .admin-stat-grid{grid-template-columns:minmax(0,1fr)}
+  #admin-view .admin-stat-card{padding:14px}
+  #admin-view .scan-summary{grid-template-columns:1fr}
+  #admin-view .scan-summary>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  #admin-view .scan-summary small{margin:0}
+  .brand span{font-size:15px}
+  .top-actions .header-action-button{width:35px;height:35px;min-width:35px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #admin-view .admin-nav button{transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease}
+  #admin-view .admin-nav button:active{transform:scale(.97)}
+}
