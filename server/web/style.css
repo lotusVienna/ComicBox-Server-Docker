@@ -668,13 +668,20 @@ body.modal-open{overflow:hidden}
    Avoid fixed positioning + compensating main margin, which caused visual detachment on scroll. */
 .admin-page{position:relative;align-items:start}
 .admin-sidebar{
- position:sticky;top:0;align-self:start;width:230px;height:100vh;min-height:0;
- overflow-y:auto;overscroll-behavior:contain;z-index:30;
+ position:sticky;top:0;align-self:start;width:230px;
+ height:calc(100dvh - 62px);min-height:0;
+ display:flex;flex-direction:column;overflow:hidden;z-index:30;
+}
+.admin-sidebar-brand,.admin-nav-label{flex:0 0 auto}
+.admin-nav{
+ flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+ overscroll-behavior:contain;scrollbar-width:thin;
 }
 .admin-main{grid-column:auto;margin-left:0;min-width:0}
 .admin-sidebar-bottom{
- position:sticky;bottom:0;margin-top:auto;padding-top:14px;
- background:#15171e;z-index:2;
+ position:relative;flex:0 0 auto;bottom:auto;
+ margin-top:auto;padding:14px 10px 8px;
+ background:#15171e;border-top:1px solid #292d38;z-index:2;
 }
 @media(max-width:900px){
  .admin-sidebar{width:190px}
