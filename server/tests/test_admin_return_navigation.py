@@ -6,9 +6,9 @@ def test_global_back_is_disabled_on_library_root_and_never_uses_browser_history(
     show_start = app.index("function updateGlobalBackButton()")
     show_end = app.index("function saveSnapshot()", show_start)
     visibility = app[show_start:show_end]
-    assert 'const onLibraryRoot=!$("library-view").hidden&&!state.folder' in visibility
-    assert 'button.disabled=onLibraryRoot' in visibility
-    assert 'button.setAttribute("aria-disabled",String(onLibraryRoot))' in visibility
+    assert 'const folderDepth=String(state.folder||"").split("/").filter(Boolean).length' in visibility
+    assert '(libraryVisible&&folderDepth>0)' in visibility
+    assert 'button.disabled=disabled' in visibility
 
     handler_start = app.index('$("global-back").onclick=')
     handler_end = app.index(';$("start-reading")', handler_start)
@@ -23,4 +23,4 @@ def test_global_back_is_disabled_on_library_root_and_never_uses_browser_history(
 
 def test_app_script_cache_version_was_bumped_for_back_button_state_fix():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "admin-back-button-state-v1.9.4e" in html
+    assert "admin-back-button-route-state-v1.9.4f" in html
