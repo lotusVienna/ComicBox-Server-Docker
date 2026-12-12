@@ -703,3 +703,47 @@ body.modal-open{overflow:hidden}
 #admin-library-page-indicator{min-width:70px;text-align:center;color:var(--muted,#a5aabd);font-size:11px}
 .admin-library-table-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 @media(max-width:700px){.admin-library-pagination{justify-content:flex-start}.admin-library-table-footer{align-items:flex-start;flex-direction:column}}
+
+
+/* v1.8: polished page-size selector and pagination aligned to the bulkbar's far right */
+.admin-library-bulkbar{width:100%;box-sizing:border-box;min-height:54px}
+.admin-library-bulkbar .admin-library-pagination{
+ margin-left:auto;display:flex;align-items:center;justify-content:flex-end;
+ gap:7px;flex-wrap:nowrap;white-space:nowrap;
+}
+.admin-library-pagination label{font-size:11px;color:#aab1c1}
+.admin-library-pagination select{
+ appearance:none;-webkit-appearance:none;min-width:94px;height:34px;
+ padding:0 31px 0 11px;border-radius:9px;
+ border:1px solid rgba(151,133,211,.42);
+ background-color:#202432;color:#e8eaf4;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b9a8ed' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 10px center;
+ font-size:12px;cursor:pointer;outline:none;
+ transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease;
+}
+.admin-library-pagination select:hover{border-color:#a18be0;background-color:#252a3a}
+.admin-library-pagination select:focus{
+ border-color:#b19af0;box-shadow:0 0 0 3px rgba(145,119,224,.18);
+}
+.admin-library-pagination select option{background:#202432;color:#e8eaf4}
+.admin-library-pagination button{
+ min-width:62px;height:34px;padding:0 10px;border-radius:8px;
+ border:1px solid #3a4150;background:#222735;color:#cbd2e0;
+ font-size:11px;transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+.admin-library-pagination button:hover:not(:disabled){
+ background:#302b45;border-color:#7968ad;color:#eee9ff;transform:translateY(-1px);
+}
+.admin-library-pagination button:active:not(:disabled){transform:translateY(0) scale(.98)}
+.admin-library-pagination button:disabled{opacity:.38;cursor:not-allowed}
+.admin-library-pagination #admin-library-page-indicator{
+ min-width:54px;text-align:center;color:#aeb5c5;font-size:11px;
+}
+.admin-library-table-footer{padding-top:10px}
+@media(max-width:900px){
+ .admin-library-bulkbar .admin-library-pagination{width:100%;margin-left:0;justify-content:flex-end}
+}
+@media(max-width:600px){
+ .admin-library-bulkbar .admin-library-pagination{justify-content:flex-start;flex-wrap:wrap}
+}

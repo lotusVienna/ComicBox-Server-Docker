@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111318"><title>ComicBox</title><link rel="stylesheet" href="/style.css?v=admin-gallery-import-inprocess-v2"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111318"><title>ComicBox</title><link rel="stylesheet" href="/style.css?v=admin-gallery-import-inprocess-v3"></head>
 <body>
 <header class="topbar"><button id="global-back" class="global-back-button" type="button" aria-label="返回">返回</button><a class="brand" href="/"><img class="brand-mark" src="/comicbox-logo.png?v=alpha1.13" alt="ComicBox logo"><span>ComicBox</span></a><strong id="desktop-reader-title" class="reader-title desktop-reader-only"></strong><div class="reader-controls desktop-reader-only"><span id="desktop-page-indicator">1 / 1</span><label class="scroll-step-control" title="电脑端每次上下滚动的屏幕比例"><span>滚动</span><input id="desktop-scroll-step" type="range" min="30" max="100" step="1" value="72"><output id="desktop-scroll-step-value">72%</output></label><button id="desktop-fit-toggle" class="reader-button" type="button">适屏</button><button id="desktop-fullscreen" class="reader-button" type="button">全屏</button></div><div class="top-actions"><span id="server-status" class="status"><i></i>读取本地缓存</span><button id="admin-open" class="admin-open-button icon-button header-action-button" type="button" title="后台管理" aria-label="后台管理"><span class="admin-open-icon" aria-hidden="true">▦</span></button><button id="refresh" class="icon-button header-action-button refresh-button" type="button" title="刷新漫画库" aria-label="刷新漫画库"><svg class="refresh-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="refresh-ring" d="M38 19A15 15 0 1 0 39 27"/><path class="refresh-arrow" d="M30 10L39 19L27 20"/></svg></button><button id="folder-menu" class="icon-button header-action-button folder-menu-button" title="打开漫画目录" aria-label="打开漫画目录" aria-expanded="false">☰</button></div></header><div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 <aside id="mobile-folder-drawer" class="mobile-folder-drawer" aria-label="漫画目录" aria-hidden="true">
@@ -67,18 +67,18 @@
               <select id="admin-library-sort"><option value="title">标题排序</option><option value="pages-desc">页数：从多到少</option><option value="pages-asc">页数：从少到多</option><option value="recent">最近修改</option></select>
             </div>
             <div class="admin-table-wrap">
-              <div class="admin-library-bulkbar"><label><input id="admin-library-select-page" type="checkbox"> 选择当前显示</label><span id="admin-library-selected-count">已选择 0 本</span><button id="admin-library-bulk-edit" class="admin-action-button" type="button" disabled>批量编辑信息</button><button id="admin-library-clear-selection" class="admin-quiet-button" type="button">清空选择</button></div><table class="admin-table admin-library-table"><thead><tr><th>选择</th><th>漫画标题</th><th>格式</th><th>页数</th><th>所在目录</th><th>阅读进度</th><th>编辑</th></tr></thead><tbody id="admin-library-rows"><tr><td colspan="7">正在读取索引…</td></tr></tbody></table>
-            </div>
-            <div id="admin-library-empty" class="admin-library-empty" hidden>没有找到符合条件的漫画。</div>
-            <div class="admin-library-table-footer">
-              <span id="admin-library-result-count">—</span>
-              <div class="admin-library-pagination">
+              <div class="admin-library-bulkbar"><label><input id="admin-library-select-page" type="checkbox"> 选择当前显示</label><span id="admin-library-selected-count">已选择 0 本</span><button id="admin-library-bulk-edit" class="admin-action-button" type="button" disabled>批量编辑信息</button><button id="admin-library-clear-selection" class="admin-quiet-button" type="button">清空选择</button><div class="admin-library-pagination">
                 <label for="admin-library-page-size">每页显示</label>
                 <select id="admin-library-page-size"><option value="30">30 本</option><option value="50">50 本</option><option value="100">100 本</option></select>
                 <button id="admin-library-prev" class="admin-quiet-button" type="button">上一页</button>
                 <span id="admin-library-page-indicator">第 1 / 1 页</span>
                 <button id="admin-library-next" class="admin-quiet-button" type="button">下一页</button>
-              </div>
+              </div></div><table class="admin-table admin-library-table"><thead><tr><th>选择</th><th>漫画标题</th><th>格式</th><th>页数</th><th>所在目录</th><th>阅读进度</th><th>编辑</th></tr></thead><tbody id="admin-library-rows"><tr><td colspan="7">正在读取索引…</td></tr></tbody></table>
+            </div>
+            <div id="admin-library-empty" class="admin-library-empty" hidden>没有找到符合条件的漫画。</div>
+            <div class="admin-library-table-footer">
+              <span id="admin-library-result-count">—</span>
+
             </div>
           </div>
           <div class="admin-card admin-library-format-card">

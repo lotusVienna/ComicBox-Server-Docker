@@ -243,3 +243,23 @@ def test_library_pagination_slices_current_page_and_resets_after_filter_change()
     assert 'adminLibraryPageSize=Number(e.target.value)||30;adminLibraryPage=1' in js
     assert 'adminLibraryPage++' in js
     assert 'adminLibraryPage--' in js
+
+
+def test_library_pagination_controls_are_in_bulkbar_at_far_right():
+    html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    bulkbar_start = html.index('class="admin-library-bulkbar"')
+    bulkbar_end = html.index('</div>', bulkbar_start)
+    pagination = html.index('class="admin-library-pagination"')
+    footer = html.index('class="admin-library-table-footer"')
+    assert bulkbar_start < pagination < bulkbar_end
+    assert footer > pagination
+    assert 'id="admin-library-page-size"' in html
+
+
+def test_library_pagination_selector_has_custom_dark_theme_and_focus_feedback():
+    css = (Path(__file__).parents[1] / "web" / "style.css").read_text(encoding="utf-8")
+    assert '.admin-library-pagination select{' in css
+    assert 'appearance:none' in css
+    assert '.admin-library-pagination select:hover' in css
+    assert '.admin-library-pagination select:focus' in css
+    assert 'margin-left:auto' in css
