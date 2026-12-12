@@ -109,7 +109,7 @@ def test_gtb_pairing_buttons_share_dimensions_and_feedback_styles():
 
 def test_gtb_pairing_scripts_use_cache_busted_v121_asset():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "app.js?v=admin-back-library-v1.9.4c" in html
+    assert "app.js?v=admin-back-button-state-v1.9.4e" in html
 
 
 def test_gallery_state_preserves_gtb_configured_save_directory():
