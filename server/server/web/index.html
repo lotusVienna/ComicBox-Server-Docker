@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111318"><title>ComicBox</title><link rel="stylesheet" href="/style.css?v=admin-scroll-container-v1.9.4a"></head>
+<body>
+<header class="topbar"><button id="global-back" class="global-back-button" type="button" aria-label="返回">返回</button><a class="brand" href="/"><img class="brand-mark" src="/comicbox-logo.png?v=alpha1.13" alt="ComicBox logo"><span>ComicBox</span></a><strong id="desktop-reader-title" class="reader-title desktop-reader-only"></strong><div class="reader-controls desktop-reader-only"><span id="desktop-page-indicator">1 / 1</span><label class="scroll-step-control" title="电脑端每次上下滚动的屏幕比例"><span>滚动</span><input id="desktop-scroll-step" type="range" min="30" max="100" step="1" value="72"><output id="desktop-scroll-step-value">72%</output></label><button id="desktop-fit-toggle" class="reader-button" type="button">适屏</button><button id="desktop-fullscreen" class="reader-button" type="button">全屏</button></div><div class="top-actions"><span id="server-status" class="status"><i></i>读取本地缓存</span><button id="admin-open" class="admin-open-button icon-button header-action-button" type="button" title="后台管理" aria-label="后台管理"><span class="admin-open-icon" aria-hidden="true">▦</span></button><button id="refresh" class="icon-button header-action-button refresh-button" type="button" title="刷新漫画库" aria-label="刷新漫画库"><svg class="refresh-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="refresh-ring" d="M38 19A15 15 0 1 0 39 27"/><path class="refresh-arrow" d="M30 10L39 19L27 20"/></svg></button><button id="folder-menu" class="icon-button header-action-button folder-menu-button" title="打开漫画目录" aria-label="打开漫画目录" aria-expanded="false">☰</button></div></header><div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+<aside id="mobile-folder-drawer" class="mobile-folder-drawer" aria-label="漫画目录" aria-hidden="true">
+  <h2>漫画目录</h2>
+  <nav id="mobile-category-nav" class="category-nav"></nav>
+  <p class="sidebar-note">选择目录以浏览漫画与下级系列</p>
+</aside>
+<main id="library-view" class="page">
+<section class="hero"><div><p class="eyebrow">PERSONAL COMIC LIBRARY</p><h1>我的漫画库</h1></div><div class="library-count"><strong id="total-count">—</strong><span>部漫画</span></div></section>
+<nav id="library-tabs" class="library-tabs"><button data-view="all" class="active">全部漫画</button><button data-view="recent">最近添加</button><button data-view="reading">最近阅读</button></nav>
+<section class="library-layout"><aside class="library-sidebar"><h2>漫画目录</h2><nav id="category-nav" class="category-nav"><button class="selected" data-folder="">全部漫画库</button></nav><p class="sidebar-note">A 模式：当前目录中的漫画与下级系列分开展示。卷号、章节号按自然数字排序。</p></aside><div class="library-content"><div class="shelf-heading"><div><div id="folder-breadcrumb" class="breadcrumbs">全部漫画库</div><div id="cache-status" class="cache-status">正在读取缓存…</div></div><button id="folder-up" class="reader-button" hidden>↑ 上一级</button></div><section class="toolbar"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="搜索名称、系列、目录…" autocomplete="off"></label><select id="sort" aria-label="排序"><optgroup label="常规排序"><option value="title">名称排序</option><option value="pages">页数从多到少</option><option value="pages-asc">页数从少到多</option></optgroup></select><div id="mobile-sort" class="mobile-sort"><button id="mobile-sort-trigger" type="button" aria-haspopup="true" aria-expanded="false">排序 <span>⌄</span></button><div id="mobile-sort-menu" class="mobile-sort-menu" hidden><div class="mobile-sort-group"><button type="button" data-sort="title">名称排序</button><button type="button" data-sort="pages">页数从多到少</button><button type="button" data-sort="pages-asc">页数从少到多</button></div><div class="mobile-sort-divider"></div><div class="mobile-sort-group"><button type="button" data-sort="recent">最近添加</button><button type="button" data-sort="reading">最近阅读</button></div></div></div></section>
+<div id="message" class="message" hidden></div><section id="comic-grid" class="comic-grid" aria-live="polite"></section></div></section></main>
+<main id="admin-view" class="admin-page" hidden>
+  <aside class="admin-sidebar">
+    <div class="admin-sidebar-brand"><img class="admin-brand-logo" src="/comicbox-logo.png?v=admin-settings-2" alt="ComicBox CB logo"><div><strong>ComicBox</strong><small>ADMINISTRATION</small></div></div>
+    <div class="admin-nav-label">管理中心</div>
+    <nav id="admin-nav" class="admin-nav">
+      <button class="active" data-admin-page="dashboard"><span>▦</span>仪表盘</button>
+      <button data-admin-page="library"><span>▤</span>漫画库管理</button>
+      <button data-admin-page="folders"><span>▧</span>目录管理</button>
+      <button data-admin-page="scan"><span>◷</span>扫描与索引</button>
+      <button data-admin-page="database"><span>▣</span>数据库管理</button>
+      <button data-admin-page="system"><span>⌘</span>系统状态</button>
+      <button data-admin-page="logs"><span>≡</span>系统日志</button>
+      <button data-admin-page="settings"><span>⚙</span>系统设置</button>
+    </nav>
+    <div class="admin-sidebar-bottom"><span class="admin-online-dot"></span>服务运行中</div>
+  </aside>
+  <section class="admin-main">
+    <header class="admin-header"><div><div class="admin-breadcrumb">COMICBOX <span>/</span> ADMIN</div><h1 id="admin-page-title">仪表盘</h1><p id="admin-page-description">漫画库与服务运行情况总览</p></div><div class="admin-header-actions"></div></header>
+    <div class="admin-content">
+      <section class="admin-panel-page active" data-admin-panel="dashboard">
+        <div class="admin-stat-grid">
+          <article class="admin-stat-card"><div class="admin-stat-top"><span>漫画总数</span><b class="stat-icon purple">▤</b></div><strong>1,286</strong><small>已建立索引的漫画</small><div class="stat-foot">全部格式 <b>CBZ · ZIP · CBX</b></div></article>
+          <article class="admin-stat-card"><div class="admin-stat-top"><span>目录数量</span><b class="stat-icon blue">▧</b></div><strong>42</strong><small>漫画库中的目录</small><div class="stat-foot">目录结构 <b>正常</b></div></article>
+          <article class="admin-stat-card"><div class="admin-stat-top"><span>页面总数</span><b class="stat-icon orange">▧</b></div><strong>86,420</strong><small>已索引漫画页面</small><div class="stat-foot">平均每部 <b>67.2 页</b></div></article>
+          <article class="admin-stat-card"><div class="admin-stat-top"><span>服务状态</span><b class="stat-icon green">●</b></div><strong class="stat-online">运行正常</strong><small>ComicBox Server</small><div class="stat-foot">版本 <b>Alpha 1</b></div></article>
+        </div>
+        <div class="admin-dashboard-grid"><article class="admin-card admin-wide"><div class="admin-card-heading"><div><h2>最近扫描</h2><p>漫画库索引任务概览</p></div><span class="admin-status-pill">● 已完成</span></div><div class="scan-summary"><div><strong>1,286</strong><small>已检查项目</small></div><div><strong>0</strong><small>错误</small></div><div><strong>00:02:46</strong><small>耗时</small></div></div><div class="admin-progress"><span style="width:100%"></span></div><div class="admin-card-foot"><span>最近扫描：2026-12-08 18:42</span><span>100%</span></div></article>
+        <article class="admin-card"><div class="admin-card-heading"><div><h2>系统信息</h2><p>服务基础信息</p></div><span class="admin-mini-icon">⌘</span></div><dl class="admin-info-list"><div><dt>服务名称</dt><dd>ComicBox Server</dd></div><div><dt>运行状态</dt><dd class="good-text">正常</dd></div><div><dt>服务端口</dt><dd>8780</dd></div><div><dt>运行环境</dt><dd>Docker</dd></div></dl></article>
+        <article class="admin-card"><div class="admin-card-heading"><div><h2>存储概览</h2><p>漫画库空间使用情况（示例）</p></div><span class="admin-mini-icon">▣</span></div><div class="storage-number"><strong>68.4</strong><span>GB / 120 GB</span></div><div class="admin-progress storage-progress"><span style="width:57%"></span></div><div class="storage-legend"><span><i></i>已使用 57%</span><span>剩余 43%</span></div></article>
+        <article class="admin-card admin-wide"><div class="admin-card-heading"><div><h2>最近活动</h2><p>后台事件记录预览</p></div><button class="admin-text-button" data-admin-jump="logs">查看全部 →</button></div><div class="admin-activity"><span class="activity-dot green-dot"></span><div><strong>漫画库扫描完成</strong><small>索引任务成功结束 · 18:42</small></div><em>成功</em></div><div class="admin-activity"><span class="activity-dot blue-dot"></span><div><strong>服务启动</strong><small>ComicBox Server 已启动 · 18:39</small></div><em>信息</em></div><div class="admin-activity"><span class="activity-dot purple-dot"></span><div><strong>数据库连接正常</strong><small>数据库状态检查 · 18:39</small></div><em>正常</em></div></article></div>
+      </section>
+      <section class="admin-panel-page" data-admin-panel="library">
+        <div class="admin-library-tabs" role="tablist" aria-label="漫画库管理功能">
+          <button class="admin-library-tab active" data-library-tab="local" type="button">本地漫画库</button>
+          <button class="admin-library-tab admin-online-tab-tooltip" data-library-tab="online" type="button" data-tooltip="online-gallery-card"><span>⇩</span> 在线画廊导入</button>
+        </div>
+        <div class="admin-library-subpanel active" data-library-panel="local">
+          <div class="admin-library-toolbar">
+            <div class="admin-library-toolbar-title"><div><h2>本地漫画库</h2><p id="admin-library-path">正在读取漫画库路径…</p></div><button id="admin-library-refresh" class="admin-action-button" type="button">↻ 重新扫描</button></div>
+            <div id="admin-library-message" class="admin-settings-message" role="status">正在读取漫画库索引…</div>
+            <div class="admin-library-stats">
+              <article class="admin-library-stat"><small>漫画总数</small><strong id="admin-lib-total">—</strong><span>已识别的 CBZ / CBX</span></article>
+              <article class="admin-library-stat"><small>总页数</small><strong id="admin-lib-pages">—</strong><span>所有漫画页数合计</span></article>
+              <article class="admin-library-stat"><small>CBX 文件</small><strong id="admin-lib-cbx">—</strong><span>原生 CBX 格式</span></article>
+              <article class="admin-library-stat"><small>CBZ 文件</small><strong id="admin-lib-cbz">—</strong><span>兼容 CBZ 格式</span></article>
+            </div>
+          </div>
+          <div class="admin-card admin-library-browser">
+            <div class="admin-library-browser-head"><div><h2>漫画文件</h2><p>搜索、筛选和查看当前漫画库中的文件</p></div><span id="admin-library-updated" class="admin-library-updated">—</span></div>
+            <div class="admin-library-filters">
+              <input id="admin-library-search" type="search" placeholder="搜索标题、文件名、目录或分类…">
+              <select id="admin-library-format"><option value="all">全部格式</option><option value="CBX">CBX</option><option value="CBZ">CBZ</option></select>
+              <select id="admin-library-sort"><option value="title">标题排序</option><option value="pages-desc">页数：从多到少</option><option value="pages-asc">页数：从少到多</option><option value="recent">最近修改</option></select>
+            </div>
+            <div class="admin-table-wrap">
+              <div class="admin-library-bulkbar">
+                <div class="admin-library-bulk-actions">
+                  <label><input id="admin-library-select-page" type="checkbox"> 选择当前显示</label>
+                  <span id="admin-library-selected-count">已选择 0 本</span>
+                  <button id="admin-library-bulk-edit" class="admin-action-button" type="button" disabled>批量编辑信息</button>
+                  <button id="admin-library-clear-selection" class="admin-quiet-button" type="button">清空选择</button>
+                </div>
+                <div class="admin-library-pagination admin-library-pagination-top" aria-label="漫画库顶部分页">
+                  <label for="admin-library-page-size-top">每页显示</label>
+                  <select id="admin-library-page-size-top"><option value="30">30 本</option><option value="50">50 本</option><option value="100">100 本</option></select>
+                  <button id="admin-library-prev-top" class="admin-quiet-button" type="button">上一页</button>
+                  <span id="admin-library-page-indicator-top">第 1 / 1 页</span>
+                  <button id="admin-library-next-top" class="admin-quiet-button" type="button">下一页</button>
+                </div>
+              </div><table class="admin-table admin-library-table"><thead><tr><th>选择</th><th>漫画标题</th><th>格式</th><th>页数</th><th>所在目录</th><th>阅读进度</th><th>编辑</th></tr></thead><tbody id="admin-library-rows"><tr><td colspan="7">正在读取索引…</td></tr></tbody></table>
+            </div>
+            <div id="admin-library-empty" class="admin-library-empty" hidden>没有找到符合条件的漫画。</div>
+            <div class="admin-library-table-footer">
+              <span id="admin-library-result-count">—</span>
+              <div class="admin-library-pagination admin-library-pagination-bottom" aria-label="漫画库底部分页">
+                <label for="admin-library-page-size">每页显示</label>
+                <select id="admin-library-page-size"><option value="30">30 本</option><option value="50">50 本</option><option value="100">100 本</option></select>
+                <button id="admin-library-prev" class="admin-quiet-button" type="button">上一页</button>
+                <span id="admin-library-page-indicator">第 1 / 1 页</span>
+                <button id="admin-library-next" class="admin-quiet-button" type="button">下一页</button>
+              </div>
+            </div>
+          </div>
+          <div class="admin-card admin-library-format-card">
+            <div class="admin-card-heading"><div><h2>格式分布</h2><p>根据当前索引实时统计</p></div></div>
+            <div id="admin-library-format-bars" class="admin-library-format-bars"><span>等待索引数据…</span></div>
+          </div>
+        </div>
+        <div class="admin-library-subpanel" data-library-panel="online">
+          <div class="admin-card admin-online-add">
+            <div class="admin-card-heading"><div><h2>添加导入任务</h2><p>复用 GalleryToCbxWeb 下载核心，由 ComicBox 后台统一管理任务</p></div><span class="admin-mini-icon">↗</span></div>
+            <label class="admin-online-label" for="gallery-url">画廊 URL</label>
+            <div class="admin-online-url-row"><input id="gallery-url" type="url" placeholder="粘贴画廊地址，例如 https://e-hentai.org/g/…/…" autocomplete="off"><button id="gallery-add-job" class="admin-action-button primary-action" type="button">＋ 添加任务</button></div>
+            <div class="admin-online-hint">当前复用的下载器支持 E-Hentai 画廊页面；ExHentai 和其他站点暂不支持。</div>
+            <div id="gallery-add-message" class="admin-settings-message" role="status">服务连接正常后，可添加 E-Hentai 画廊 URL；任务进度和下载状态会显示在下方队列。</div>
+          </div>
+          <div class="admin-online-stats">
+            <article class="admin-online-stat"><small>任务总数</small><strong id="gallery-stat-total">—</strong><span>当前队列</span></article>
+            <article class="admin-online-stat"><small>正在下载</small><strong id="gallery-stat-running">—</strong><span>活动任务</span></article>
+            <article class="admin-online-stat"><small>已完成</small><strong id="gallery-stat-done">—</strong><span>等待导入索引</span></article>
+            <article class="admin-online-stat"><small>异常 / 暂停</small><strong id="gallery-stat-paused">—</strong><span>可稍后继续</span></article>
+          </div>
+          <div class="admin-card admin-gallery-queue">
+            <div class="admin-card-heading"><div><h2>导入任务队列</h2><p>下载进度与任务状态（实时服务端数据）</p><small id="gallery-queue-activity" class="admin-queue-activity">正在读取任务状态…</small></div><div class="admin-queue-tools"><span class="admin-status-pill">● 单任务执行</span><button id="gallery-clear-done" class="admin-quiet-button" type="button">清除已完成</button></div></div>
+            <div id="gallery-job-list" class="admin-gallery-job-list"><p class="admin-muted">正在读取任务队列…</p></div>
+          </div>
+          <div class="admin-card admin-gallery-settings">
+            <div class="admin-card-heading"><div><h2>设置预览</h2><p>以下参数直接读取 GTB 当前下载设置；请在 GTB 管理页面修改。</p></div></div>
+            <div class="admin-gallery-settings-grid">
+              <div><b>输出目录</b><small>GTB 下载任务配置的保存目录</small><code id="gallery-setting-output">读取中…</code></div>
+              <div><b>图片间隔</b><small>GTB 设置的图片下载间隔</small><code id="gallery-setting-delay">读取中…</code></div>
+              <div><b>限流后自动继续</b><small>GTB 设置的限流自动恢复时间</small><code id="gallery-setting-resume">读取中…</code></div>
+              <div><b>临时文件</b><small>GTB 设置的临时文件处理策略</small><code id="gallery-setting-temp">读取中…</code></div>
+            </div>
+            <div class="admin-gallery-settings-actions"><button id="open-gtb-settings" class="admin-action-button" type="button">⚙ GTB 服务连接</button></div>
+            
+          </div>
+        </div>
+      </section>
+        <div id="gtb-settings-modal" class="admin-modal-backdrop" hidden>
+          <section class="admin-modal admin-gtb-modal" role="dialog" aria-modal="true" aria-labelledby="gtb-modal-title">
+            <div class="admin-card-heading"><div><h2 id="gtb-modal-title">GTB 服务连接</h2><p>通过服务端 Service Token 安全连接独立 GalleryToCbxWeb 服务</p></div><button id="close-gtb-settings" class="admin-quiet-button" type="button" aria-label="关闭">✕</button></div>
+            <div class="admin-gallery-settings-grid">
+              <label>GTB 服务地址<input id="gtb-service-url" type="url" placeholder="http://gallerytocbx:8781" autocomplete="url"></label>
+              <label>GTB Service Token<input id="gtb-service-token" type="password" placeholder="粘贴 GTB 管理页面生成的 Token" autocomplete="new-password" spellcheck="false"></label>
+            </div>
+            <div class="admin-queue-tools" style="margin-top:12px"><button id="gtb-test-connection" class="admin-action-button" type="button">测试连接</button><button id="gtb-save-connection" class="admin-action-button primary-action" type="button">验证并保存</button><button id="gtb-disconnect" class="admin-quiet-button" type="button">断开连接</button></div>
+            <div id="gtb-connection-message" class="admin-settings-message" role="status" aria-live="polite">Token 只在提交时发送到 CB Server；保存后不会再次显示。</div>
+            <div class="admin-modal-footer"><span class="admin-status-pill" id="gtb-connection-status">读取连接状态…</span></div>
+          </section>
+        </div>
+      <section class="admin-panel-page" data-admin-panel="folders"><div class="admin-card"><div class="admin-card-heading"><div><h2>目录结构</h2><p>漫画库目录概览（演示数据）</p></div><span class="admin-muted">42 个目录</span></div><div class="admin-folder-list"><div>📁 <b>漫画</b><span>628 部</span></div><div>📁 <b>画集</b><span>312 部</span></div><div>📁 <b>同人志</b><span>246 部</span></div><div>📁 <b>其他</b><span>100 部</span></div></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="scan"><div class="admin-card"><div class="admin-card-heading"><div><h2>扫描任务</h2><p>索引任务与扫描历史</p></div><span class="admin-status-pill">● 空闲</span></div><div class="scan-summary"><div><strong>1,286</strong><small>已索引</small></div><div><strong>0</strong><small>待处理</small></div><div><strong>0</strong><small>错误</small></div></div><div class="admin-placeholder"><b>暂无正在运行的扫描任务</b><p>扫描控制按钮将在后续功能开发阶段接入。</p></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="database"><div class="admin-card"><h2>数据库状态</h2><p class="admin-muted">数据库连接与容量信息（演示内容）</p><dl class="admin-info-list"><div><dt>数据库类型</dt><dd>SQLite</dd></div><div><dt>连接状态</dt><dd class="good-text">正常（示例）</dd></div><div><dt>数据库文件</dt><dd>/data/comicbox-server.sqlite3</dd></div><div><dt>备份状态</dt><dd>尚未接入</dd></div></dl></div></section>
+      <section class="admin-panel-page" data-admin-panel="system"><div class="admin-card"><h2>系统状态</h2><p class="admin-muted">服务运行环境与资源监控</p><div class="admin-system-grid"><div><small>服务</small><b>ComicBox Server</b><em class="good-text">运行正常</em></div><div><small>监听地址</small><b>0.0.0.0:8780</b><em>Docker Container</em></div><div><small>版本通道</small><b>feature-server-alpha1</b><em>Alpha</em></div></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="logs"><div class="admin-card"><div class="admin-card-heading"><div><h2>系统日志</h2><p>服务事件与错误日志</p></div><span class="admin-muted">示例日志</span></div><div class="admin-log-list"><div><time>18:42:16</time><b class="good-text">INFO</b><span>Library scan completed successfully</span></div><div><time>18:39:02</time><b class="good-text">INFO</b><span>Database connection established</span></div><div><time>18:39:01</time><b class="good-text">INFO</b><span>ComicBox Server started on port 8780</span></div></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="settings">
+        <div class="admin-settings-toolbar"><div><h2>服务器配置</h2><p>读取当前运行实例的实际配置与存储状态</p></div><button id="admin-settings-reload" class="admin-settings-reload-icon" type="button" title="重新读取配置" aria-label="重新读取配置"><span aria-hidden="true">↻</span></button></div>
+        <div id="admin-settings-message" class="admin-settings-message" role="status">正在读取服务器配置…</div>
+        <div class="admin-settings-grid">
+          <article class="admin-card admin-settings-card"><div class="admin-card-heading"><div><h2>路径配置</h2><p>容器内部实际使用的路径</p></div><span class="admin-mini-icon">⌁</span></div>
+            <div class="admin-setting-row admin-library-root-row"><div><b>漫画库根目录</b><small id="setting-library-status">检查中</small></div><div class="setting-value"><code id="setting-library-root">—</code><button class="copy-setting" data-copy-setting="setting-library-root" type="button">复制</button></div></div>
+            <div class="admin-path-editor"><label for="setting-library-input">更改漫画库目录</label><div class="admin-path-input-row"><input id="setting-library-input" type="text" spellcheck="false" placeholder="例如：/library/漫画"><button id="admin-browse-library-root" class="admin-action-button" type="button">选择目录</button><button id="admin-save-library-root" class="admin-action-button" type="button">应用路径</button></div><small>仅能选择容器内已挂载且可读取的目录；不会移动或删除漫画文件。应用后会重新建立索引。</small></div>
+            <div class="admin-setting-row"><div><b>数据库文件</b><small id="setting-db-status">检查中</small></div><div class="setting-value"><code id="setting-database-path">—</code><button class="copy-setting" data-copy-setting="setting-database-path" type="button">复制</button></div></div>
+          </article>
+          <article class="admin-card admin-settings-card"><div class="admin-card-heading"><div><h2>服务配置</h2><p>当前进程启动时加载的参数</p></div><span class="admin-mini-icon">⚙</span></div>
+            <div class="admin-setting-row"><div><b>监听地址</b><small>HTTP 服务绑定地址</small></div><code id="setting-host">—</code></div>
+            <div class="admin-setting-row"><div><b>服务端口</b><small>HTTP 服务监听端口</small></div><code id="setting-port">—</code></div>
+            <div class="admin-setting-row"><div><b>最大压缩包条目</b><small>单个压缩包允许检查的最大条目数</small></div><code id="setting-max-entries">—</code></div>
+          </article>
+          <article class="admin-card admin-settings-card"><div class="admin-card-heading"><div><h2>连接与存储检测</h2><p>执行只读检测，不修改文件或容器配置</p></div><span class="admin-mini-icon">◉</span></div>
+            <div class="admin-check-row"><div><b>服务器 API</b><small id="setting-api-result">尚未检测</small></div><button id="admin-test-api" class="admin-action-button" type="button">检测连接</button></div>
+            <div class="admin-check-row"><div><b>漫画库目录</b><small id="setting-library-result">尚未检测</small></div><button id="admin-test-library" class="admin-action-button" type="button">检测目录</button></div>
+            <div class="admin-check-row"><div><b>数据库文件</b><small id="setting-db-result">尚未检测</small></div><button id="admin-test-db" class="admin-action-button" type="button">检测数据库</button></div>
+          </article>
+        </div>
+        <div class="admin-settings-note"><b>配置修改说明</b><p>当前版本从 Docker 环境变量读取路径、端口等参数。此页面提供真实配置查看、复制和健康检测；修改容器环境变量需要更新部署配置并重建容器。本阶段不会直接改写容器配置或重启服务。</p></div>
+      </section>
+    </div>
+  </section>
+</main>
+<main id="detail-view" class="page" hidden><section class="detail-layout"><div class="detail-cover" id="detail-cover">COMIC</div><div class="detail-info"><p class="eyebrow">COMIC DETAILS</p><h1 id="detail-title"></h1><div id="detail-meta" class="meta-row"></div><p id="detail-description" class="description"></p><div class="detail-actions"><button id="start-reading" class="primary-button">继续阅读 <span>→</span></button><button id="detail-edit-metadata" class="admin-action-button" type="button">编辑漫画信息</button></div></div></section></main>
+<main id="reader-view" class="reader" hidden><header class="reader-bar"><strong id="reader-title"></strong><div class="reader-controls"><span id="page-indicator">1 / 1</span><label class="scroll-step-control" title="电脑端每次上下滚动的屏幕比例"><span>滚动</span><input id="scroll-step" type="range" min="30" max="100" step="1" value="72"><output id="scroll-step-value">72%</output></label><button id="fit-toggle" class="reader-button" type="button">适屏</button><button id="fullscreen" class="reader-button" type="button">全屏</button></div></header><section id="reader-stage" class="reader-stage"><div id="reader-loading">正在加载页面…</div></section><nav id="comic-edge-nav" class="comic-edge-nav" aria-label="切换漫画" hidden><button id="previous-comic" class="edge-nav-button" type="button">‹ 上一本</button><button id="next-comic" class="edge-nav-button" type="button">下一本 ›</button></nav></main>
+<div id="admin-metadata-editor" class="admin-picker-backdrop" hidden>
+  <section class="admin-picker-dialog admin-metadata-dialog" role="dialog" aria-modal="true" aria-labelledby="metadata-editor-title">
+    <header class="admin-picker-header"><div><h2 id="metadata-editor-title">编辑漫画信息</h2><p id="metadata-editor-subtitle">仅修改 CBX manifest.json，不改动漫画图片和页面索引</p></div><button id="metadata-editor-close" class="admin-picker-close" type="button" aria-label="关闭">×</button></header>
+    <div id="metadata-editor-fields" class="metadata-editor-fields"></div>
+    <div id="metadata-editor-message" class="admin-settings-message" role="status" hidden></div>
+    <footer class="admin-picker-footer"><span id="metadata-editor-target">—</span><div><button id="metadata-editor-cancel" class="admin-quiet-button" type="button">取消</button> <button id="metadata-editor-save" class="admin-action-button" type="button">保存修改</button></div></footer>
+  </section>
+</div>
+<div id="admin-directory-picker" class="admin-picker-backdrop" hidden>
+  <section class="admin-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-picker-title">
+    <header class="admin-picker-header"><div><h2 id="admin-picker-title">选择漫画库目录</h2><p>只能浏览 Docker 已挂载的漫画库目录</p></div><button id="admin-picker-close" class="admin-picker-close" type="button" aria-label="关闭">×</button></header>
+    <div class="admin-picker-location"><button id="admin-picker-up" type="button">↑ 上一级</button><code id="admin-picker-current">/library</code></div>
+    <div id="admin-picker-list" class="admin-picker-list"><p>正在读取目录…</p></div>
+    <footer class="admin-picker-footer"><span id="admin-picker-selected">尚未选择目录</span><button id="admin-picker-confirm" class="admin-action-button" type="button" disabled>选择此目录</button></footer>
+  </section>
+</div>
+<script src="/app.js?v=admin-back-library-v1.9.4c" defer></script></body></html>

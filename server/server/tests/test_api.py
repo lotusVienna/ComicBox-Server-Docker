@@ -1,0 +1,274 @@
+from fastapi.testclient import TestClient
+from app.main import app
+from app import main
+from pathlib import Path
+import re
+import zipfile
+from io import BytesIO
+from PIL import Image
+
+def test_health():
+    client = TestClient(app)
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+def test_library_and_page_endpoint(tmp_path, monkeypatch):
+    image = BytesIO()
+    Image.new("RGB", (8, 8), "blue").save(image, "PNG")
+    with zipfile.ZipFile(tmp_path / "demo.cbz", "w") as archive:
+        archive.writestr("1.png", image.getvalue())
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    # The UUID index must use a writable test-local database, not the server default /data path.
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    client = TestClient(app)
+    import time
+    response = client.get("/api/library")
+    assert response.status_code == 200
+    for _ in range(50):
+        if response.json().get("count") == 1:
+            break
+        time.sleep(0.05)
+        response = client.get("/api/library")
+    assert response.json()["count"] == 1
+    item = response.json()["items"][0]
+    assert item["id"] == "demo.cbz"
+    assert item["comic_id"]
+    page = client.get("/api/comics/demo.cbz/pages/1")
+    assert page.status_code == 200
+    assert page.headers["content-type"] == "image/png"
+
+
+def test_web_homepage():
+    client = TestClient(app)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "ComicBox" in response.text
+    # Cache-busting versions change with frontend releases; verify the script is present
+    # without coupling the test to a specific version string.
+    assert re.search(r'<script src="/app\.js\?v=[^"]+" defer></script>', response.text)
+    assert 'id="global-back"' in response.text
+    assert 'id="folder-menu"' in response.text
+    assert 'id="mobile-folder-drawer"' in response.text
+    assert 'class="brand-mark"' in response.text
+    assert 'src="/comicbox-logo.png?v=' in response.text
+    assert "按主程序 A 模式浏览" not in response.text
+    assert 'id="category-nav"' in response.text
+    assert '开始阅读' in (client.get('/app.js').text)
+
+
+def test_web_assets():
+    client = TestClient(app)
+    response = client.get("/app.js")
+    assert response.status_code == 200
+    logo = client.get("/comicbox-logo.png")
+    assert logo.status_code == 200
+    assert logo.headers["content-type"] == "image/png"
+    assert "loadLibrary" in response.text
+    assert "CACHE_KEY" in response.text
+    assert "全部漫画库" in response.text
+    assert "后台检查 NAS" in response.text
+    assert "reader-page" in response.text
+    assert "checkHealth" in response.text
+    assert "function folderTree()" in response.text
+    assert "function folderCover(folder)" in response.text
+    assert "function scrollReader(direction)" in response.text
+    assert "switchComic(1)" in response.text
+
+
+def test_reading_progress_roundtrip(tmp_path, monkeypatch):
+    image = BytesIO()
+    Image.new("RGB", (8, 8), "blue").save(image, "PNG")
+    with zipfile.ZipFile(tmp_path / "demo.cbz", "w") as archive:
+        archive.writestr("1.png", image.getvalue())
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    client = TestClient(app)
+    saved = client.put("/api/comics/demo.cbz/progress", json={"page": 3})
+    assert saved.status_code == 200
+    assert saved.json()["page"] == 3
+    import time
+    payload = client.get("/api/library").json()
+    for _ in range(50):
+        if payload.get("items"):
+            break
+        time.sleep(0.05)
+        payload = client.get("/api/library").json()
+    item = payload["items"][0]
+    assert item["last_page"] == 3
+
+
+def test_folder_cover_priority_and_endpoint(tmp_path, monkeypatch):
+    folder = tmp_path / "series"
+    folder.mkdir()
+    # Deliberately create a lower-priority numbered cover first.
+    Image.new("RGB", (8, 8), "red").save(folder / "cover2.png")
+    Image.new("RGB", (8, 8), "green").save(folder / "cover1.webp")
+    Image.new("RGB", (8, 8), "blue").save(folder / "cover.jpg")
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    from app.library import find_folder_cover
+    assert find_folder_cover(tmp_path, "series").name == "cover.jpg"
+    (folder / "cover.jpg").unlink()
+    assert find_folder_cover(tmp_path, "series").name == "cover1.webp"
+    client = TestClient(app)
+    response = client.get("/api/folders/series/cover")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/webp"
+    assert client.get("/api/folders/../cover").status_code in (404, 422)
+
+
+def test_reader_scroll_setting_and_metadata_sorting():
+    client = TestClient(app)
+    page = client.get("/")
+    assert 'id="scroll-step"' in page.text
+    script = client.get("/app.js").text
+    assert "SCROLL_KEY" in script
+    assert "getScrollStep()" in script
+    assert "compareComic" in script
+    assert "/api/folders/" in script
+
+
+def test_mobile_library_controls():
+    client = TestClient(app)
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.text
+    assert 'id="folder-menu"' in html
+    assert 'id="drawer-backdrop"' in html
+    assert 'id="mobile-sort-menu"' in html
+    assert 'data-sort="recent"' in html
+    assert 'data-sort="reading"' in html
+    assert 'id="format"' not in html
+
+
+def _write_test_cbx(path: Path, comic_id: str = "11111111-1111-4111-8111-111111111111"):
+    import json
+    image = BytesIO()
+    Image.new("RGB", (8, 8), "purple").save(image, "PNG")
+    page_bytes = image.getvalue()
+    manifest = {
+        "format": "CBX", "schema_version": 1, "comic_id": comic_id,
+        "title": "Original title", "custom_name": "", "number": "",
+        "page_count": 1, "reading_direction": "rtl", "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z", "age_rating": "", "black_and_white": None,
+        "characters": [], "genres": [], "tags": []
+    }
+    index = {"index_version": 1, "pages": [{"number": 1, "path": "pages/000001.png", "original_name": "page.png", "format": "png", "width": 8, "height": 8, "size": len(page_bytes), "animated": False}]}
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", __import__("json").dumps(manifest, ensure_ascii=False))
+        archive.writestr("index.json", __import__("json").dumps(index))
+        archive.writestr("pages/000001.png", page_bytes)
+    return page_bytes
+
+
+def test_single_cbx_metadata_edit_preserves_identity_index_and_pages(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
+    page_bytes = _write_test_cbx(tmp_path / "demo.cbx")
+    client = TestClient(app)
+    response = client.patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "新标题", "tags": ["测试", "科幻"]}})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["ok"] is True
+    assert result["comic_id"] == "11111111-1111-4111-8111-111111111111"
+    assert result["backup"]
+    with zipfile.ZipFile(tmp_path / "demo.cbx") as archive:
+        manifest = __import__("json").loads(archive.read("manifest.json"))
+        index = __import__("json").loads(archive.read("index.json"))
+        assert archive.read("pages/000001.png") == page_bytes
+    assert manifest["title"] == "新标题"
+    assert manifest["comic_id"] == "11111111-1111-4111-8111-111111111111"
+    assert manifest["page_count"] == 1
+    assert index["pages"][0]["path"] == "pages/000001.png"
+    assert client.get("/api/comics/demo.cbx/pages/1").content == page_bytes
+    assert list((tmp_path / "cbx-backups").glob("*.cbx.bak"))
+
+
+def test_batch_cbx_metadata_edit_only_changes_requested_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
+    _write_test_cbx(tmp_path / "one.cbx", "11111111-1111-4111-8111-111111111111")
+    _write_test_cbx(tmp_path / "two.cbx", "22222222-2222-4222-8222-222222222222")
+    client = TestClient(app)
+    response = client.post("/api/comics/metadata/batch", json={"comic_ids": ["one.cbx", "two.cbx"], "changes": {"language_iso": "zh-CN"}})
+    assert response.status_code == 200, response.text
+    assert response.json()["succeeded"] == 2
+    for name in ("one.cbx", "two.cbx"):
+        with zipfile.ZipFile(tmp_path / name) as archive:
+            manifest = __import__("json").loads(archive.read("manifest.json"))
+        assert manifest["language_iso"] == "zh-CN"
+        assert manifest["title"] == "Original title"
+        assert manifest["page_count"] == 1
+
+
+def test_metadata_editor_rejects_protected_fields_and_path_traversal(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
+    _write_test_cbx(tmp_path / "demo.cbx")
+    client = TestClient(app)
+    protected = client.patch("/api/comics/demo.cbx/metadata", json={"changes": {"comic_id": "new-id"}})
+    assert protected.status_code == 409
+    traversal = client.patch("/api/comics/..%2Foutside.cbx/metadata", json={"changes": {"title": "x"}})
+    assert traversal.status_code in {400, 404}
+
+
+def test_batch_tag_add_and_remove_preserves_other_tags(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
+    _write_test_cbx(tmp_path / "tagged.cbx")
+    with zipfile.ZipFile(tmp_path / "tagged.cbx", "r") as src:
+        files = {info.filename: src.read(info.filename) for info in src.infolist()}
+    manifest = __import__("json").loads(files["manifest.json"])
+    manifest["tags"] = ["保留标签", "待移除"]
+    files["manifest.json"] = __import__("json").dumps(manifest).encode()
+    with zipfile.ZipFile(tmp_path / "tagged.cbx", "w") as dst:
+        for name, data in files.items(): dst.writestr(name, data)
+    client = TestClient(app)
+    added = client.post("/api/comics/metadata/batch", json={"comic_ids": ["tagged.cbx"], "changes": {"tags": ["新增标签"]}, "list_operations": {"tags": "add"}})
+    assert added.json()["succeeded"] == 1
+    removed = client.post("/api/comics/metadata/batch", json={"comic_ids": ["tagged.cbx"], "changes": {"tags": ["待移除"]}, "list_operations": {"tags": "remove"}})
+    assert removed.json()["succeeded"] == 1, removed.json()
+    with zipfile.ZipFile(tmp_path / "tagged.cbx") as archive:
+        tags = __import__("json").loads(archive.read("manifest.json"))["tags"]
+    assert tags == ["保留标签", "新增标签"]
+
+
+def test_metadata_edit_requires_explicit_write_mount(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    monkeypatch.setattr(main.settings, "library_write_root", None)
+    _write_test_cbx(tmp_path / "demo.cbx")
+    response = TestClient(app).patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "No write"}})
+    assert response.status_code == 503
+    assert "只读模式" in response.json()["detail"]
+
+
+def test_metadata_edit_rejects_mismatched_write_mount(tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    write_mount = tmp_path / "other"
+    library.mkdir(); write_mount.mkdir()
+    monkeypatch.setattr(main.settings, "library_root", library)
+    monkeypatch.setattr(main.settings, "library_write_root", write_mount)
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
+    _write_test_cbx(library / "demo.cbx")
+    _write_test_cbx(write_mount / "demo.cbx", "33333333-3333-4333-8333-333333333333")
+    response = TestClient(app).patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "Nope"}})
+    assert response.status_code == 409
+    with zipfile.ZipFile(library / "demo.cbx") as archive:
+        assert __import__("json").loads(archive.read("manifest.json"))["title"] == "Original title"
+
+def test_admin_gtb_connection_api_has_no_comicbox_admin_login_gate():
+    # CB Server does not create or require a separate administrator session.
+    response = TestClient(app).get("/api/admin/gtb/connection")
+    assert response.status_code == 200
+    assert response.json()["paired"] is False
+
+    # The obsolete login endpoints are no longer part of the application.
+    assert TestClient(app).get("/api/admin/auth/status").status_code == 404
+    assert TestClient(app).post("/api/admin/auth/login", json={"password": "anything"}).status_code in (404, 405)
+

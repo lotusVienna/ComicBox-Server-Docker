@@ -1,0 +1,69 @@
+services:
+  comicbox-web:
+    image: lotusvienna/comicbox-server:latest
+    pull_policy: always
+    container_name: comicbox-web
+    restart: unless-stopped
+    ports:
+      - "8780:8780"
+    environment:
+      COMICBOX_LIBRARY_ROOT: /library
+      COMICBOX_DATABASE_PATH: /data/comicbox-server.sqlite3
+      COMICBOX_GTB_URL: http://gtb:8781
+      COMICBOX_GTB_SERVICE_TOKEN: ${GTB_SERVICE_TOKEN:?Set GTB_SERVICE_TOKEN in .env}
+      COMICBOX_GALLERY_STAGING_ROOT: /staging
+      COMICBOX_GALLERY_IMPORT_ROOT: /library/ComicBox-Imports
+    volumes:
+      - ${COMICBOX_LIBRARY_PATH:?Set COMICBOX_LIBRARY_PATH in .env}:/library:ro
+      - ${COMICBOX_IMPORTS_PATH:?Set COMICBOX_IMPORTS_PATH in .env}:/library/ComicBox-Imports:rw
+      - gtb_staging:/staging:ro
+      - comicbox_data:/data
+    networks:
+      - comicbox-backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,nosuid
+
+  gtb:
+    image: lotusvienna/gallerytocbx-web:latest
+    pull_policy: always
+    container_name: comicbox-gtb
+    restart: unless-stopped
+    environment:
+      GTB_SERVICE_TOKEN: ${GTB_SERVICE_TOKEN:?Set GTB_SERVICE_TOKEN in .env}
+      APP_PASSWORD: ${GTB_APP_PASSWORD:?Set GTB_APP_PASSWORD in .env}
+      DATA_DIR: /staging
+      CONFIG_DIR: /config
+      PORT: "8781"
+    ports:
+      - "${GTB_LAN_BIND_IP:?Set GTB_LAN_BIND_IP to the iStoreOS LAN IP}:8781:8781"
+    volumes:
+      - gtb_staging:/staging:rw
+      - gtb_config:/config
+    shm_size: "1gb"
+    networks:
+      - comicbox-backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8781/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Bind only to the iStoreOS LAN interface; do not bind 0.0.0.0 or publish via WAN.
+
+networks:
+  comicbox-backend:
+    driver: bridge
+
+volumes:
+  comicbox_data:
+  gtb_staging:
+  gtb_config:
