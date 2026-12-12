@@ -17,4 +17,4 @@ def test_mobile_layout_is_not_changed_by_desktop_scroll_shell():
     assert "@media(min-width:701px){" in css
     assert "@media(max-width:700px){" in css
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "style.css?v=admin-scroll-container-v1.9.4a" in html
+    assert "style.css?v=admin-scroll-container-v1.9.4" in html

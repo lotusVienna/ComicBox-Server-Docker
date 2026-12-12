@@ -1,26 +1,34 @@
 from pathlib import Path
 
 
-def test_global_back_is_disabled_on_library_root_and_never_uses_browser_history():
-    app = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
-    show_start = app.index("function updateGlobalBackButton()")
-    show_end = app.index("function saveSnapshot()", show_start)
-    visibility = app[show_start:show_end]
-    assert 'const folderDepth=String(state.folder||"").split("/").filter(Boolean).length' in visibility
-    assert '(libraryVisible&&folderDepth>0)' in visibility
-    assert 'button.disabled=disabled' in visibility
+def test_global_back_tracks_library_folder_navigation_and_never_uses_browser_history():
+    root = Path(__file__).parents[1]
+    app = (root / "web" / "app.js").read_text(encoding="utf-8")
 
-    handler_start = app.index('$("global-back").onclick=')
+    state_start = app.index("function updateGlobalBackButton()")
+    state_end = app.index("function show(", state_start)
+    button_state = app[state_start:state_end]
+    assert 'const hasLibraryParent=libraryVisible&&state.view==="all"&&Boolean(state.folder)' in button_state
+    assert 'button.disabled=!canGoBack' in button_state
+    assert 'button.setAttribute("aria-disabled",String(!canGoBack))' in button_state
+
+    render_start = app.index("function renderLibrary()")
+    render_end = app.index("async function checkHealth()", render_start)
+    render_library = app[render_start:render_end]
+    assert "updateGlobalBackButton()" in render_library
+    assert 'card.onclick=()=>{state.folder=folder' in render_library
+
+    handler_start = app.index('$ ("global-back").onclick='.replace(" ", ""))
     handler_end = app.index(';$("start-reading")', handler_start)
     handler = app[handler_start:handler_end]
     assert 'if($("global-back").disabled)return' in handler
     assert 'if(!$("admin-view").hidden){closeAdmin();return}' in handler
     assert 'if(!$("reader-view").hidden){state.observer?.disconnect();show("detail-view");return}' in handler
     assert 'if(!$("detail-view").hidden){show("library-view");return}' in handler
-    assert 'if(!$("library-view").hidden&&state.folder)' in handler
+    assert 'state.view==="all"&&state.folder' in handler
     assert "window.history.back()" not in handler
 
 
-def test_app_script_cache_version_was_bumped_for_back_button_state_fix():
+def test_app_script_cache_version_was_bumped_for_navigation_fix():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "admin-back-button-route-state-v1.9.4f" in html
+    assert "library-navigation-back-v1.9.4g" in html

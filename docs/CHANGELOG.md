@@ -1,4 +1,11 @@
-# 文档整理与功能变更摘要
+# Changelog
+
+## v1.9.4g — Library navigation back-button fix
+- Update the global back-button state after every library render, including folder-card navigation.
+- Enable Back immediately when entering a series or nested folder; disable it only at the library root.
+- Preserve detail → library and reader → detail navigation; never call browser history back.
+
+文档整理与功能变更摘要
 
 本文合并原 ZIP 中的开发记录。它是功能摘要，不代表每个版本均已完成 Docker 或 iStoreOS 实机验收。
 

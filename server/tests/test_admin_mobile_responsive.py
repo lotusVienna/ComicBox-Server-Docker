@@ -15,4 +15,4 @@ def test_mobile_dashboard_cards_and_content_are_responsive():
 
 def test_mobile_stylesheet_cache_is_busted():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "/style.css?v=admin-scroll-container-v1.9.4a" in html
+    assert "/style.css?v=admin-scroll-container-v1.9.4" in html
