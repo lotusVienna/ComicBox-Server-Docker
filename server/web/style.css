@@ -664,12 +664,14 @@ body.modal-open{overflow:hidden}
 /* v1.6.2: GTB modal spacing and fixed admin sidebar */
 .admin-gtb-modal #gtb-connection-message{margin-top:13px}
 .admin-gtb-modal .admin-queue-tools{margin-bottom:0}
-.admin-page{position:relative}
+/* Desktop admin navigation: keep the sidebar in the grid and sticky to the viewport top.
+   Avoid fixed positioning + compensating main margin, which caused visual detachment on scroll. */
+.admin-page{position:relative;align-items:start}
 .admin-sidebar{
- position:fixed;left:0;top:64px;bottom:0;width:230px;height:auto;min-height:0;
+ position:sticky;top:0;align-self:start;width:230px;height:100vh;min-height:0;
  overflow-y:auto;overscroll-behavior:contain;z-index:30;
 }
-.admin-main{grid-column:1 / -1;margin-left:230px;min-width:0}
+.admin-main{grid-column:auto;margin-left:0;min-width:0}
 .admin-sidebar-bottom{
  position:sticky;bottom:0;margin-top:auto;padding-top:14px;
  background:#15171e;z-index:2;

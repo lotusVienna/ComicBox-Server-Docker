@@ -215,13 +215,13 @@ def test_gtb_saved_token_message_has_spacing_below_actions():
     assert '.admin-gtb-modal #gtb-connection-message{margin-top:13px}' in css
 
 
-def test_admin_sidebar_is_fixed_and_demo_label_removed():
+def test_admin_sidebar_uses_sticky_grid_and_demo_label_removed():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
     css = (Path(__file__).parents[1] / "web" / "style.css").read_text(encoding="utf-8")
     assert '<small>演示界面</small>' not in html
-    assert '.admin-sidebar{\n position:fixed;left:0;top:64px;bottom:0;' in css
+    assert 'position:sticky;top:0;align-self:start;width:230px;height:100vh' in css
+    assert '.admin-main{grid-column:auto;margin-left:0;min-width:0}' in css
     assert '.admin-sidebar-bottom{\n position:sticky;bottom:0;' in css
-    assert '.admin-main{grid-column:1 / -1;margin-left:230px;min-width:0}' in css
 
 
 def test_library_table_removes_view_action_and_adds_page_size_choices():
