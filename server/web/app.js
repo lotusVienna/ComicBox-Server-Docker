@@ -144,9 +144,12 @@ function renderAdminLibrary(){
  });
  $("admin-library-empty").hidden=items.length>0;
  $("admin-library-result-count").textContent=items.length?`显示 ${start+1}–${start+shown.length} / ${items.length} 本（索引共 ${adminLibraryItems.length} 本）`:`显示 0 / 0 本（索引共 ${adminLibraryItems.length} 本）`;
- $("admin-library-page-indicator").textContent=`第 ${adminLibraryPage} / ${totalPages} 页`;
- $("admin-library-prev").disabled=adminLibraryPage<=1;
- $("admin-library-next").disabled=adminLibraryPage>=totalPages;
+ const pageLabel=`第 ${adminLibraryPage} / ${totalPages} 页`;
+ ["admin-library-page-indicator","admin-library-page-indicator-top"].forEach(id=>$(id).textContent=pageLabel);
+ ["admin-library-prev","admin-library-prev-top"].forEach(id=>$(id).disabled=adminLibraryPage<=1);
+ ["admin-library-next","admin-library-next-top"].forEach(id=>$(id).disabled=adminLibraryPage>=totalPages);
+ $("admin-library-page-size").value=String(adminLibraryPageSize);
+ $("admin-library-page-size-top").value=String(adminLibraryPageSize);
  updateAdminSelectionUI();
 }
 const META_FIELDS=[
@@ -269,9 +272,15 @@ async function loadAdminLibrary(){
 $("admin-library-search").addEventListener("input",()=>{adminLibraryPage=1;renderAdminLibrary()});
 $("admin-library-format").addEventListener("change",()=>{adminLibraryPage=1;renderAdminLibrary()});
 $("admin-library-sort").addEventListener("change",()=>{adminLibraryPage=1;renderAdminLibrary()});
-$("admin-library-page-size").addEventListener("change",e=>{adminLibraryPageSize=Number(e.target.value)||30;adminLibraryPage=1;renderAdminLibrary()});
-$("admin-library-prev").onclick=()=>{if(adminLibraryPage>1){adminLibraryPage--;renderAdminLibrary()}};
-$("admin-library-next").onclick=()=>{const total=Math.max(1,Math.ceil(adminLibraryFiltered().length/adminLibraryPageSize));if(adminLibraryPage<total){adminLibraryPage++;renderAdminLibrary()}};
+const setLibraryPageSize=value=>{adminLibraryPageSize=Number(value)||30;adminLibraryPage=1;renderAdminLibrary()};
+const goLibraryPrev=()=>{if(adminLibraryPage>1){adminLibraryPage--;renderAdminLibrary()}};
+const goLibraryNext=()=>{const total=Math.max(1,Math.ceil(adminLibraryFiltered().length/adminLibraryPageSize));if(adminLibraryPage<total){adminLibraryPage++;renderAdminLibrary()}};
+$("admin-library-page-size").addEventListener("change",e=>setLibraryPageSize(e.target.value));
+$("admin-library-page-size-top").addEventListener("change",e=>setLibraryPageSize(e.target.value));
+$("admin-library-prev").onclick=goLibraryPrev;
+$("admin-library-prev-top").onclick=goLibraryPrev;
+$("admin-library-next").onclick=goLibraryNext;
+$("admin-library-next-top").onclick=goLibraryNext;
 $("admin-library-refresh").onclick=async()=>{
  const button=$("admin-library-refresh"),message=$("admin-library-message");
  button.disabled=true;button.textContent="正在启动扫描…";

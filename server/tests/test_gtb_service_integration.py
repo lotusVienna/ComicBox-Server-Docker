@@ -109,7 +109,7 @@ def test_gtb_pairing_buttons_share_dimensions_and_feedback_styles():
 
 def test_gtb_pairing_scripts_use_cache_busted_v121_asset():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "gtb-token-v1.7" in html
+    assert "gtb-token-v1.8" in html
 
 
 def test_gallery_state_preserves_gtb_configured_save_directory():
@@ -240,26 +240,30 @@ def test_library_table_removes_view_action_and_adds_page_size_choices():
 def test_library_pagination_slices_current_page_and_resets_after_filter_change():
     js = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
     assert 'items.slice(start,start+adminLibraryPageSize)' in js
-    assert 'adminLibraryPageSize=Number(e.target.value)||30;adminLibraryPage=1' in js
+    assert 'const setLibraryPageSize=value=>{adminLibraryPageSize=Number(value)||30;adminLibraryPage=1;renderAdminLibrary()}' in js
     assert 'adminLibraryPage++' in js
     assert 'adminLibraryPage--' in js
 
 
-def test_library_pagination_controls_are_in_bulkbar_at_far_right():
+def test_library_pagination_controls_are_rendered_at_top_and_bottom():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    bulkbar_start = html.index('class="admin-library-bulkbar"')
-    bulkbar_end = html.index('</div>', bulkbar_start)
-    pagination = html.index('class="admin-library-pagination"')
-    footer = html.index('class="admin-library-table-footer"')
-    assert bulkbar_start < pagination < bulkbar_end
-    assert footer > pagination
-    assert 'id="admin-library-page-size"' in html
+    js = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    for control_id in (
+        "admin-library-page-size-top", "admin-library-prev-top",
+        "admin-library-next-top", "admin-library-page-indicator-top",
+        "admin-library-page-size", "admin-library-prev",
+        "admin-library-next", "admin-library-page-indicator",
+    ):
+        assert f'id="{control_id}"' in html
+    assert '["admin-library-page-indicator","admin-library-page-indicator-top"]' in js
+    assert '$("admin-library-page-size-top").value=String(adminLibraryPageSize)' in js
+    assert '$("admin-library-prev-top").onclick=goLibraryPrev' in js
+    assert '$("admin-library-next-top").onclick=goLibraryNext' in js
 
 
-def test_library_pagination_selector_has_custom_dark_theme_and_focus_feedback():
+def test_library_pagination_styles_have_consistent_dark_select_and_buttons():
     css = (Path(__file__).parents[1] / "web" / "style.css").read_text(encoding="utf-8")
     assert '.admin-library-pagination select{' in css
     assert 'appearance:none' in css
-    assert '.admin-library-pagination select:hover' in css
-    assert '.admin-library-pagination select:focus' in css
-    assert 'margin-left:auto' in css
+    assert '.admin-library-pagination button:hover:not(:disabled)' in css
+    assert '.admin-library-pagination-top{margin-left:auto}' in css
