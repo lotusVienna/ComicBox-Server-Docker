@@ -93,3 +93,12 @@
 - Routine SQLite status now reads file metadata and WAL/SHM sizes only; full integrity check is manual.
 - Monitoring history is not persisted; no monitoring-specific disk growth.
 - No Docker socket, host agent, or additional monitoring container.
+
+## System Status Phase 2.1 – Data accuracy
+- Split container PID 1 uptime estimate from ComicBox application process uptime; unavailable values remain unavailable instead of displaying zero.
+- Container process count remains explicitly scoped to `/proc` inside the container and includes the main PID.
+- Memory reports a Docker-like working set by deducting reclaimable inactive file cache where cgroup statistics expose it; cache bytes are displayed separately.
+- Network now reports cumulative RX/TX counters plus rates calculated from two in-memory samples. The first rate sample is explicitly unavailable.
+- Storage cards now identify the backing mount point, filesystem type, and source when `/proc/self/mountinfo` exposes them.
+- Small database files render in bytes/KB/MB rather than misleading `0.00 GB` values.
+- Monitoring remains memory-only; no metrics history is written to disk.

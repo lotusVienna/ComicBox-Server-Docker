@@ -27,3 +27,9 @@
 - No host-wide CPU or memory metrics.
 - Network counters are cumulative interface counters and reset when the network namespace/container is recreated.
 - Storage capacity is filesystem capacity for the path. It must not be interpreted as the directory's own file size.
+
+## Phase 2.1 accuracy notes
+- Container uptime is estimated from PID 1 start ticks and `/proc/uptime`; application uptime is separately measured from the Python process start. If proc data is unavailable, the UI shows unavailable rather than `0`.
+- Memory working set deducts `inactive_file` (cgroup v2) or `total_inactive_file` (v1) when exposed. The deducted cache is shown separately; exact Docker CLI parity can vary by cgroup/kernel version.
+- Network rates are derived from two in-memory cumulative-counter samples. First sample has no rate. Counters are namespace-wide, not per-process.
+- Storage includes the backing mount point and filesystem/source when available. Capacity is filesystem capacity, not directory content size.

@@ -92,9 +92,11 @@ def _cpu_usage_percent() -> float | None:
 def _disk_info(path: Path) -> dict:
     try:
         usage = shutil.disk_usage(path)
+        mount = _mount_details(path)
         return {"path": str(path), "available": path.exists(), "total_bytes": usage.total,
                 "used_bytes": usage.used, "free_bytes": usage.free,
-                "used_percent": round(usage.used / usage.total * 100, 1) if usage.total else 0, "error": None}
+                "used_percent": round(usage.used / usage.total * 100, 1) if usage.total else 0,
+                **mount, "error": None}
     except OSError as exc:
         return {"path": str(path), "available": False, "total_bytes": None, "used_bytes": None,
                 "free_bytes": None, "used_percent": None, "error": type(exc).__name__}
@@ -119,7 +121,11 @@ def _database_health() -> dict:
     except (OSError, sqlite3.Error): result["status"] = "error"
     return result
 
+_NETWORK_PREVIOUS: tuple[int, int, float] | None = None
+_NETWORK_PREVIOUS_LOCK = threading.Lock()
+
 def _container_network_bytes() -> dict:
+    global _NETWORK_PREVIOUS
     received = sent = 0
     interfaces = 0
     try:
@@ -133,7 +139,66 @@ def _container_network_bytes() -> dict:
                 received += int(fields[0]); sent += int(fields[8]); interfaces += 1
     except (OSError, ValueError):
         return {"available": False, "rx_bytes": None, "tx_bytes": None, "interfaces": 0}
-    return {"available": interfaces > 0, "rx_bytes": received, "tx_bytes": sent, "interfaces": interfaces}
+    now = time.monotonic()
+    rx_rate = tx_rate = None
+    with _NETWORK_PREVIOUS_LOCK:
+        previous = _NETWORK_PREVIOUS
+        _NETWORK_PREVIOUS = (received, sent, now)
+    if previous:
+        elapsed = now - previous[2]
+        if elapsed > 0:
+            rx_rate = round(max(0, received - previous[0]) / elapsed, 1)
+            tx_rate = round(max(0, sent - previous[1]) / elapsed, 1)
+    return {"available": interfaces > 0, "rx_bytes": received, "tx_bytes": sent,
+            "rx_bytes_per_second": rx_rate, "tx_bytes_per_second": tx_rate,
+            "interfaces": interfaces, "sample_interval_seconds": round(now-previous[2], 2) if previous else None}
+
+def _container_uptime_seconds() -> int | None:
+    """Estimate container PID 1 age from its proc start ticks and system uptime."""
+    try:
+        stat = Path("/proc/1/stat").read_text()
+        # comm may contain spaces and parentheses; fields after the final ')' start at field 3.
+        fields = stat[stat.rfind(")") + 2:].split()
+        start_ticks = int(fields[19])  # proc stat field 22 (starttime)
+        hz = os.sysconf(os.sysconf_names["SC_CLK_TCK"])
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+        return max(0, int(uptime - start_ticks / hz))
+    except (OSError, ValueError, IndexError, KeyError, ZeroDivisionError):
+        return None
+
+def _memory_usage_bytes() -> tuple[int | None, int | None]:
+    """Return Docker-like working-set usage and the reclaimable cache deducted."""
+    current = None
+    for path in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+        raw = _read_text(path)
+        if raw:
+            try: current = int(raw); break
+            except ValueError: pass
+    if current is None:
+        return None, None
+    cache = 0
+    stat = _read_text("/sys/fs/cgroup/memory.stat")
+    if stat:
+        values = dict(line.split() for line in stat.splitlines() if len(line.split()) == 2)
+        try: cache = int(values.get("inactive_file", values.get("total_inactive_file", "0")))
+        except ValueError: cache = 0
+    return max(0, current-cache), cache
+
+def _mount_details(path: Path) -> dict:
+    """Identify the actual mount backing a path from the container mount table."""
+    resolved = str(path.resolve())
+    best = None
+    try:
+        for line in Path("/proc/self/mountinfo").read_text().splitlines():
+            left, right = line.split(" - ", 1)
+            fields, fs = left.split(), right.split()
+            mountpoint = fields[4].replace("\\040", " ")
+            if resolved == mountpoint or resolved.startswith(mountpoint.rstrip("/") + "/"):
+                if best is None or len(mountpoint) > len(best["mountpoint"]):
+                    best = {"mountpoint": mountpoint, "filesystem": fs[0], "source": fs[1] if len(fs)>1 else None}
+    except (OSError, ValueError, IndexError):
+        pass
+    return best or {"mountpoint": None, "filesystem": None, "source": None}
 
 def _process_count() -> int | None:
     try:
@@ -598,12 +663,7 @@ def _startup_library_cache() -> None:
 @app.get("/api/admin/system-status")
 async def admin_system_status():
     mem_total = _cgroup_memory_limit()
-    mem_current = None
-    for memory_path in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
-        raw = _read_text(memory_path)
-        if raw:
-            try: mem_current = int(raw); break
-            except ValueError: pass
+    mem_current, mem_cache = _memory_usage_bytes()
     cpu = _cpu_usage_percent()
     library_disk = _cached_status_value("disk:library:" + str(settings.library_root), 60, lambda: _disk_info(settings.library_root))
     data_disk = _cached_status_value("disk:data:" + str(settings.database_path.parent), 60, lambda: _disk_info(settings.database_path.parent))
@@ -614,10 +674,13 @@ async def admin_system_status():
         "generated_at": time.time(),
         "service": {"name": "ComicBox Server", "status": "running", "host": socket.gethostname(),
                     "listen": f"{settings.host}:{settings.port}", "version": app.version,
-                    "uptime_seconds": round(time.time()-_PROCESS_STARTED_AT), "runtime": "Docker container",
-                    "process_count": _process_count()},
+                    "uptime_seconds": round(time.time()-_PROCESS_STARTED_AT),
+                    "app_uptime_seconds": round(time.time()-_PROCESS_STARTED_AT),
+                    "container_uptime_seconds": _container_uptime_seconds(), "runtime": "Docker container",
+                    "process_count": _process_count(), "main_pid": os.getpid()},
         "resources": {"scope": "container", "cpu_percent": cpu, "cpu_sample_interval_seconds": 5,
-                      "memory_current_bytes": mem_current, "memory_limit_bytes": mem_total,
+                      "cpu_count_visible": os.cpu_count(),
+                      "memory_current_bytes": mem_current, "memory_cache_bytes": mem_cache, "memory_limit_bytes": mem_total,
                       "memory_percent": round(mem_current/mem_total*100,1) if mem_current is not None and mem_total else None,
                       "host_metrics_available": False},
         "network": network,
@@ -626,7 +689,7 @@ async def admin_system_status():
         "platform": {"system": platform.system(), "release": platform.release(), "python": platform.python_version()},
         "sampling": {"page_refresh_seconds": 5, "cpu_memory_seconds": 5,
                      "network_seconds": 5, "storage_seconds": 60, "gtb_seconds": 60,
-                     "history_persisted": False}
+                     "history_persisted": False, "network_rate_requires_two_samples": True}
     }
 
 def _check_gtb_health() -> dict:
