@@ -308,6 +308,8 @@ $("admin-library-rows").onclick=async e=>{
 
 // Gallery import: ComicBox-owned UI connected to the existing GalleryToCbxWeb backend.
 let galleryJobs=[];
+let galleryQueuePage=1;
+const GALLERY_QUEUE_PAGE_SIZE=10;
 let gallerySettings={saveDir:"/library/ComicBox-Imports",minDelay:2,maxDelay:5,deleteTemp:true,autoResumeMinutes:60};
 let galleryPollTimer=null;
 let galleryServiceConnected=false;
@@ -322,7 +324,10 @@ function galleryMessage(text,error=false){const el=$("gallery-add-message");if(!
 function renderGalleryJobs(){
  const list=$("gallery-job-list");if(!list)return;list.replaceChildren();
  if(!galleryJobs.length){const p=document.createElement("p");p.className="admin-muted";p.textContent="当前没有下载任务运行。下载队列处于空闲状态；粘贴 E-Hentai 画廊 URL 并点击「添加任务」即可开始。";list.append(p);}
- galleryJobs.forEach(job=>{
+ const pageCount=Math.max(1,Math.ceil(galleryJobs.length/GALLERY_QUEUE_PAGE_SIZE));
+ galleryQueuePage=Math.min(Math.max(1,galleryQueuePage),pageCount);
+ const pageJobs=galleryJobs.slice((galleryQueuePage-1)*GALLERY_QUEUE_PAGE_SIZE,galleryQueuePage*GALLERY_QUEUE_PAGE_SIZE);
+ pageJobs.forEach(job=>{
   const card=document.createElement("article");card.className="admin-gallery-job";card.dataset.jobId=job.id;
   const top=document.createElement("div");top.className="admin-gallery-job-top";
   const title=document.createElement("div");title.className="admin-gallery-job-title";
@@ -347,6 +352,18 @@ function renderGalleryJobs(){
   if(job.status!=="running"&&job.status!=="waiting"){const b=document.createElement("button");b.dataset.galleryAction="remove";b.textContent="移除记录";actions.append(b);}
   meta.append(count,msg,actions);card.append(top,progress,meta);list.append(card);
  });
+ const pager=$("gallery-queue-pagination");
+ if(pager){
+  pager.replaceChildren();
+  if(galleryJobs.length>GALLERY_QUEUE_PAGE_SIZE){
+   const prev=document.createElement("button");prev.type="button";prev.className="admin-quiet-button";prev.textContent="上一页";prev.disabled=galleryQueuePage<=1;
+   prev.onclick=()=>{galleryQueuePage--;renderGalleryJobs()};
+   const label=document.createElement("span");label.className="admin-queue-page-label";label.textContent=`第 ${galleryQueuePage} / ${pageCount} 页 · 共 ${galleryJobs.length} 个任务 · 每页 ${GALLERY_QUEUE_PAGE_SIZE} 个`;
+   const next=document.createElement("button");next.type="button";next.className="admin-quiet-button";next.textContent="下一页";next.disabled=galleryQueuePage>=pageCount;
+   next.onclick=()=>{galleryQueuePage++;renderGalleryJobs()};
+   pager.append(prev,label,next);pager.hidden=false;
+  }else{pager.hidden=true;}
+ }
  $("gallery-stat-total").textContent=galleryJobs.length;
  $("gallery-stat-running").textContent=galleryJobs.filter(x=>x.status==="running"||x.status==="waiting").length;
  $("gallery-stat-done").textContent=galleryJobs.filter(x=>x.status==="done").length;
@@ -359,7 +376,7 @@ function renderGalleryJobs(){
 async function loadGalleryState(){
  try{
   const r=await api("/api/admin/gallery/state"),data=await r.json();
-  galleryJobs=data.jobs||[];gallerySettings=data.settings||gallerySettings;
+  galleryJobs=data.jobs||[];galleryQueuePage=Math.min(galleryQueuePage,Math.max(1,Math.ceil(galleryJobs.length/GALLERY_QUEUE_PAGE_SIZE)));gallerySettings=data.settings||gallerySettings;
   $("gallery-setting-output").textContent=gallerySettings.gtbSaveDir||gallerySettings.saveDir||"GTB 未返回保存目录";
   $("gallery-setting-delay").textContent=`${gallerySettings.minDelay}–${gallerySettings.maxDelay} 秒`;
   $("gallery-setting-resume").textContent=gallerySettings.autoResumeMinutes?`${gallerySettings.autoResumeMinutes} 分钟` : "手动继续";
@@ -510,7 +527,7 @@ let adminSystemRefreshTimer=null,adminSystemLoading=false;
 function isAdminSystemActive(){return document.body.classList.contains("admin-active")&&document.querySelector('[data-admin-panel="system"]')?.classList.contains("active")&&document.visibilityState==="visible";}
 function stopAdminSystemRefresh(){if(adminSystemRefreshTimer){clearInterval(adminSystemRefreshTimer);adminSystemRefreshTimer=null;}}
 function startAdminSystemRefresh(){stopAdminSystemRefresh();if(!isAdminSystemActive())return;adminSystemRefreshTimer=setInterval(()=>{if(isAdminSystemActive())loadAdminSystemStatus();else stopAdminSystemRefresh();},5000);}
-function openAdmin(){["library-view","detail-view","reader-view","admin-view"].forEach(id=>$(id).hidden=id!=="admin-view");document.body.classList.remove("library-active","reader-active");document.body.classList.add("admin-active");window.scrollTo(0,0);showAdminPage("dashboard");}
+function openAdmin(){["library-view","detail-view","reader-view","admin-view"].forEach(id=>$(id).hidden=id!=="admin-view");document.body.classList.remove("library-active","reader-active");document.body.classList.add("admin-active");updateGlobalBackButton();window.scrollTo(0,0);showAdminPage("dashboard");}
 function closeAdmin(){stopAdminLogsRefresh();stopAdminSystemRefresh();document.body.classList.remove("admin-active");show("library-view");}
 $("admin-open").onclick=openAdmin;$("admin-nav").onclick=e=>{const b=e.target.closest("button[data-admin-page]");if(b)showAdminPage(b.dataset.adminPage)};document.querySelectorAll("[data-admin-jump]").forEach(b=>b.onclick=()=>showAdminPage(b.dataset.adminJump));
 

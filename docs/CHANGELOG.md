@@ -154,3 +154,10 @@
 - Added directory search and sort controls.
 - Added per-directory index coverage derived from `library_cache`.
 - Clarified container accessibility versus unverified remote NAS health.
+
+
+## 2026-12-13 — Phase 5.4 Administration UX
+- Fixed global Back button state when opening Admin from the library root.
+- Added 10-job pagination to Online Gallery import queue.
+- Renamed Directory panel and aligned folder icon/name columns.
+- Increased administration typography and established 16px core-text / 14px secondary-text minimums.

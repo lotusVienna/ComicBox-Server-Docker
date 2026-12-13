@@ -34,3 +34,27 @@ def test_global_back_tracks_library_folder_navigation_and_never_uses_browser_his
 def test_app_script_cache_version_was_bumped_for_navigation_fix():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
     assert "system-logs-v1" in html
+
+
+def test_opening_admin_from_library_refreshes_global_back_button_state():
+    app = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    start = app.index("function openAdmin()")
+    end = app.index("function closeAdmin()", start)
+    assert "updateGlobalBackButton()" in app[start:end]
+
+
+def test_gallery_queue_has_bounded_pagination():
+    root = Path(__file__).parents[1]
+    app = (root / "web" / "app.js").read_text(encoding="utf-8")
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    assert "GALLERY_QUEUE_PAGE_SIZE=10" in app
+    assert "galleryJobs.slice((galleryQueuePage-1)*GALLERY_QUEUE_PAGE_SIZE" in app
+    assert 'id="gallery-queue-pagination"' in html
+
+
+def test_admin_typography_and_directory_icon_alignment():
+    root = Path(__file__).parents[1]
+    css = (root / "web" / "style.css").read_text(encoding="utf-8")
+    assert "#admin-view .admin-nav button" in css
+    assert "font-size:16px" in css
+    assert "grid-template-columns:30px minmax(0,1fr) 18px" in css

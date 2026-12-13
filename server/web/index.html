@@ -117,6 +117,7 @@
           <div class="admin-card admin-gallery-queue">
             <div class="admin-card-heading"><div><h2>导入任务队列</h2><p>下载进度与任务状态（实时服务端数据）</p><small id="gallery-queue-activity" class="admin-queue-activity">正在读取任务状态…</small></div><div class="admin-queue-tools"><span class="admin-status-pill">● 单任务执行</span><button id="gallery-clear-done" class="admin-quiet-button" type="button">清除已完成</button></div></div>
             <div id="gallery-job-list" class="admin-gallery-job-list"><p class="admin-muted">正在读取任务队列…</p></div>
+            <div id="gallery-queue-pagination" class="admin-queue-pagination" hidden aria-label="任务队列分页"></div>
           </div>
           <div class="admin-card admin-gallery-settings">
             <div class="admin-card-heading"><div><h2>设置预览</h2><p>以下参数直接读取 GTB 当前下载设置；请在 GTB 管理页面修改。</p></div></div>
@@ -145,7 +146,7 @@
         </div>
       <section class="admin-panel-page" data-admin-panel="folders">
         <div class="admin-card">
-          <div class="admin-card-heading"><div><h2>真实目录结构</h2><p>只浏览已挂载的漫画目录；不会移动或删除原始文件</p></div><button class="admin-action-button" id="admin-folders-refresh" type="button">刷新目录</button></div>
+          <div class="admin-card-heading"><div><h2>目录结构</h2><p>只浏览已挂载的漫画目录；不会移动或删除原始文件</p></div><button class="admin-action-button" id="admin-folders-refresh" type="button">刷新目录</button></div>
           <div class="admin-system-grid" id="admin-folders-summary"><div><small>当前目录</small><b>读取中…</b></div><div><small>递归漫画</small><b>—</b></div><div><small>目录容量</small><b>—</b></div><div><small>下级目录</small><b>—</b></div><div><small>存储状态</small><b>—</b></div></div>
           <p class="admin-muted" id="admin-folders-root">活动漫画库根目录：读取中…</p>
           <div class="admin-picker-current" id="admin-folders-current">—</div>
@@ -261,4 +262,4 @@
     <footer class="admin-picker-footer"><span id="admin-picker-selected">尚未选择目录</span><button id="admin-picker-confirm" class="admin-action-button" type="button" disabled>选择此目录</button></footer>
   </section>
 </div>
-<script src="/app.js?v=system-logs-v1-5.3.1" defer></script></body></html>
+<script src="/app.js?v=system-logs-v1-5.4.0" defer></script></body></html>

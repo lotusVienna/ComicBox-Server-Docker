@@ -972,3 +972,66 @@ body.modal-open{overflow:hidden}
 .admin-folder-toolbar select{background:#20232d;border:1px solid #343949;border-radius:7px;padding:9px;color:#e8eaf0}
 .admin-folder-stats{flex:0 1 auto;color:#aab2c2;font-size:11px;text-align:right;line-height:1.6}
 @media(max-width:700px){.admin-folder-toolbar{align-items:stretch;flex-direction:column}.admin-folder-toolbar label{justify-content:space-between}.admin-folder-toolbar select{flex:1}.admin-folder-stats{padding:0 8px 6px;text-align:left}}
+
+/* Phase 5.4 — administration readability and alignment */
+#admin-view{font-size:16px;line-height:1.6}
+#admin-view .admin-nav button,
+#admin-view .admin-action-button,
+#admin-view .admin-quiet-button,
+#admin-view .admin-path-input-row input,
+#admin-view .admin-online-url-row input,
+#admin-view .admin-folder-toolbar input,
+#admin-view .admin-folder-toolbar select,
+#admin-view .admin-folder-open,
+#admin-view .admin-card,
+#admin-view .admin-table td,
+#admin-view .admin-table th,
+#admin-view .admin-settings-message,
+#admin-view .admin-gallery-actions button{font-size:16px}
+#admin-view .admin-card h2,
+#admin-view .admin-card-heading h2{font-size:18px}
+#admin-view .admin-setting-row b,
+#admin-view .admin-check-row b,
+#admin-view .admin-gallery-settings-grid b{font-size:16px}
+#admin-view .admin-page-heading p,
+#admin-view .admin-content-header p,
+#admin-view .admin-header p,
+#admin-view .admin-card p,
+#admin-view .admin-card-heading p,
+#admin-view .admin-setting-row small,
+#admin-view .admin-check-row small,
+#admin-view .admin-gallery-settings-grid small,
+#admin-view .admin-online-hint,
+#admin-view .admin-settings-message,
+#admin-view .admin-folder-stats,
+#admin-view .admin-gallery-job-title small,
+#admin-view .admin-job-state,
+#admin-view .admin-gallery-job-meta,
+#admin-view .admin-online-stat small,
+#admin-view .admin-online-stat span{font-size:14px}
+#admin-view .admin-nav-label,
+#admin-view .admin-sidebar-brand small,
+#admin-view .admin-breadcrumb,
+#admin-view .admin-online-tags span,
+#admin-view .admin-preview-pill{font-size:13px}
+.admin-folder-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(330px,auto);align-items:center;gap:18px;min-height:54px}
+.admin-folder-open{display:grid;grid-template-columns:30px minmax(0,1fr) 18px;align-items:center;gap:10px;width:100%;min-height:44px}
+.admin-folder-open span:first-child{display:flex;align-items:center;justify-content:center;width:30px;font-size:19px}
+.admin-folder-open span:nth-child(2){text-align:left}
+.admin-folder-stats{min-width:0;white-space:normal}
+.admin-queue-pagination{display:flex;align-items:center;justify-content:center;gap:14px;padding:16px 0 4px;border-top:1px solid #2a2e38}
+.admin-queue-pagination[hidden]{display:none}
+.admin-queue-page-label{font-size:14px;color:#aab2c2;min-width:210px;text-align:center}
+@media(max-width:700px){
+ .admin-folder-row{grid-template-columns:minmax(0,1fr);gap:2px}
+ .admin-folder-stats{padding:0 8px 8px;text-align:left}
+ .admin-queue-pagination{gap:8px;flex-wrap:wrap}
+ .admin-queue-page-label{min-width:140px}
+}
+
+#admin-view .admin-gallery-job-title b,
+#admin-view .admin-job-state,
+#admin-view .admin-gallery-job-meta,
+#admin-view .admin-gallery-actions button,
+#admin-view .admin-folder-stats,
+#admin-view .admin-table th{font-size:16px}
