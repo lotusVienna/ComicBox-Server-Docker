@@ -400,7 +400,7 @@ $("gallery-clear-done").onclick=async()=>{
 };
 // Admin UI preview: page navigation only; all displayed values are mock data.
 const adminTitles={dashboard:["仪表盘","漫画库与服务运行情况总览"],library:["漫画库管理","漫画资源位置与格式概览"],folders:["目录管理","查看漫画库目录结构"],scan:["扫描与索引","扫描任务与索引状态"],database:["数据库管理","数据库连接与存储信息"],system:["系统状态","服务运行环境与资源信息"],logs:["系统日志","查看服务事件与运行日志"],settings:["系统设置","ComicBox 基础配置" ]};
-function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="database")loadAdminDatabase();if(page==="scan"){loadAdminScanStatus();startAdminScanRefresh();}else stopAdminScanRefresh();if(page==="system"){loadAdminSystemStatus();startAdminSystemRefresh();}else stopAdminSystemRefresh();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
+function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="folders")loadAdminDirectories();if(page==="database")loadAdminDatabase();if(page==="scan"){loadAdminScanStatus();startAdminScanRefresh();}else stopAdminScanRefresh();if(page==="system"){loadAdminSystemStatus();startAdminSystemRefresh();}else stopAdminSystemRefresh();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
 
 let adminScanTimer=null,adminScanLoading=false;
 function isAdminScanActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="scan"].active')&&document.visibilityState==="visible";}
@@ -584,6 +584,36 @@ $("admin-settings-reload").onclick=loadAdminSettings;
 $("admin-test-api").onclick=async()=>{const out=$("setting-api-result");out.textContent="检测中…";try{const result=await(await api("/api/health")).json();out.textContent=result.status==="ok"?`连接正常 · ${result.version||"API OK"}`:"服务返回异常状态";}catch(err){out.textContent=`连接失败：${err.message||err}`;}};
 $("admin-test-library").onclick=async()=>{const out=$("setting-library-result");out.textContent="检测中…";try{const cfg=await(await api("/api/admin/settings")).json();out.textContent=cfg.library_available?`目录可访问：${cfg.library_root}`:`目录不可访问：${cfg.library_root}`;}catch(err){out.textContent=`检测失败：${err.message||err}`;}};
 $("admin-test-db").onclick=async()=>{const out=$("setting-db-result");out.textContent="检测中…";try{const cfg=await(await api("/api/admin/settings")).json();out.textContent=cfg.database_exists?`数据库文件存在 · ${formatBytes(cfg.database_size)}`:"数据库文件尚未创建";}catch(err){out.textContent=`检测失败：${err.message||err}`;}};
+
+let adminFoldersPath="";
+async function loadAdminDirectories(path=""){
+ const list=$("admin-folders-list"),message=$("admin-folders-message");
+ if(!list)return;
+ list.textContent="正在读取真实目录…";message.textContent="正在读取目录信息…";message.className="admin-settings-message";
+ try{
+  const url="/api/admin/directories"+(path?"?path="+encodeURIComponent(path):"");
+  const response=await api(url),data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"目录读取失败");
+  adminFoldersPath=data.current;
+  $("admin-folders-current").textContent=data.current;
+  $("admin-folders-root").textContent="活动漫画库根目录："+data.active_root;
+  $("admin-folders-summary").innerHTML=[["当前目录",data.current], ["直接漫画",Number(data.comic_count||0)], ["下级目录",Number(data.directory_count||0)]].map(([label,value])=>`<div><small>${String(label)}</small><b>${String(value)}</b></div>`).join("");
+  $("admin-folders-up").disabled=!data.parent;
+  $("admin-folders-up").onclick=()=>{if(data.parent)loadAdminDirectories(data.parent)};
+  $("admin-folders-root-button").onclick=()=>loadAdminDirectories(data.mount_root);
+  list.replaceChildren();
+  if(!data.directories.length){const empty=document.createElement("p");empty.className="admin-muted";empty.textContent="此目录下没有可访问的子目录。";list.append(empty);}
+  for(const item of data.directories){
+   const row=document.createElement("div");row.className="admin-folder-row";
+   const open=document.createElement("button");open.type="button";open.className="admin-folder-open";open.innerHTML='<span aria-hidden="true">📁</span><span></span><span aria-hidden="true">›</span>';open.children[1].textContent=item.name;open.onclick=()=>loadAdminDirectories(item.path);
+   const stats=document.createElement("span");stats.className="admin-muted";stats.textContent=`${item.comic_count} 部漫画 · ${item.directory_count} 个子目录`;
+   row.append(open,stats);list.append(row);
+  }
+  message.textContent="目录读取成功。每个子目录的统计只检查其直接内容，不递归遍历 NAS。";message.className="admin-settings-message success";
+ }catch(error){list.textContent="目录读取失败："+(error.message||error);message.textContent="请检查 NAS 挂载状态和容器目录权限。";message.className="admin-settings-message error";}
+}
+$("admin-folders-refresh")?.addEventListener("click",()=>loadAdminDirectories(adminFoldersPath));
+
 let adminPickerCurrent="",adminPickerSelected="",adminPickerTarget="settings";
 async function loadAdminPickerDirectory(path){
  const list=$("admin-picker-list");list.innerHTML="<p>正在读取目录…</p>";

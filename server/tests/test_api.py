@@ -419,3 +419,34 @@ def test_service_startup_does_not_trigger_automatic_scan(tmp_path, monkeypatch):
     with __import__("sqlite3").connect(str(db_path)) as db:
         state = db.execute("SELECT scanning FROM library_cache_state WHERE id=1").fetchone()
     assert state == (0,)
+
+def test_admin_directories_returns_real_directories_and_direct_comic_counts(tmp_path, monkeypatch):
+    root = tmp_path / "library"
+    (root / "Series A" / "Volumes").mkdir(parents=True)
+    (root / "Series A" / "one.cbz").write_bytes(b"not scanned; directory listing only")
+    (root / "root.cbx").write_bytes(b"placeholder")
+    (root / "Series A" / "Volumes" / "two.cbz").write_bytes(b"placeholder")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "escape").symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(main, "_CONFIGURED_LIBRARY_MOUNT_ROOT", root.resolve())
+    monkeypatch.setattr(main.settings, "library_root", root.resolve())
+
+    response = TestClient(app).get("/api/admin/directories")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["current"] == str(root.resolve())
+    assert data["active_root"] == str(root.resolve())
+    assert data["comic_count"] == 1
+    assert data["directory_count"] == 1
+    assert data["directories"][0]["name"] == "Series A"
+    assert data["directories"][0]["comic_count"] == 1
+    assert data["directories"][0]["directory_count"] == 1
+
+    nested = TestClient(app).get("/api/admin/directories", params={"path": str(root / "Series A")})
+    assert nested.status_code == 200
+    assert nested.json()["comic_count"] == 1
+    assert nested.json()["directories"][0]["name"] == "Volumes"
+
+    forbidden = TestClient(app).get("/api/admin/directories", params={"path": str(outside)})
+    assert forbidden.status_code == 400

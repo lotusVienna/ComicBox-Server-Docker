@@ -1150,13 +1150,33 @@ def admin_directories(path: str | None = Query(default=None, max_length=1024)):
     if not candidate.is_dir() or not os.access(candidate, os.R_OK | os.X_OK):
         raise HTTPException(status_code=400, detail="目录不可读取")
     directories = []
+    comic_count = 0
     try:
         for child in candidate.iterdir():
             try:
                 resolved = child.resolve(strict=True)
                 resolved.relative_to(mount_root)
                 if resolved.is_dir() and os.access(resolved, os.R_OK | os.X_OK):
-                    directories.append({"name": child.name, "path": str(resolved)})
+                    child_comics = 0
+                    child_directories = 0
+                    try:
+                        for entry in resolved.iterdir():
+                            try:
+                                if entry.is_file() and entry.suffix.lower() in {".cbz", ".cbx"}:
+                                    child_comics += 1
+                                elif entry.is_dir():
+                                    target = entry.resolve(strict=True)
+                                    target.relative_to(mount_root)
+                                    child_directories += 1
+                            except (OSError, ValueError):
+                                continue
+                    except OSError:
+                        pass
+                    directories.append({"name": child.name, "path": str(resolved),
+                                         "comic_count": child_comics,
+                                         "directory_count": child_directories})
+                elif resolved.is_file() and child.suffix.lower() in {".cbz", ".cbx"}:
+                    comic_count += 1
             except (OSError, ValueError):
                 continue
     except OSError as exc:
@@ -1165,8 +1185,11 @@ def admin_directories(path: str | None = Query(default=None, max_length=1024)):
     parent = candidate.parent if candidate != mount_root else None
     return {
         "current": str(candidate),
+        "active_root": str(settings.library_root.resolve()),
         "mount_root": str(mount_root),
         "parent": str(parent) if parent else None,
+        "comic_count": comic_count,
+        "directory_count": len(directories),
         "directories": directories,
     }
 

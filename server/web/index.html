@@ -143,7 +143,17 @@
             <div class="admin-modal-footer"><span class="admin-status-pill" id="gtb-connection-status">读取连接状态…</span></div>
           </section>
         </div>
-      <section class="admin-panel-page" data-admin-panel="folders"><div class="admin-card"><div class="admin-card-heading"><div><h2>目录结构</h2><p>漫画库目录概览（演示数据）</p></div><span class="admin-muted">42 个目录</span></div><div class="admin-folder-list"><div>📁 <b>漫画</b><span>628 部</span></div><div>📁 <b>画集</b><span>312 部</span></div><div>📁 <b>同人志</b><span>246 部</span></div><div>📁 <b>其他</b><span>100 部</span></div></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="folders">
+        <div class="admin-card">
+          <div class="admin-card-heading"><div><h2>真实目录结构</h2><p>只浏览已挂载的漫画目录；不会移动或删除原始文件</p></div><button class="admin-action-button" id="admin-folders-refresh" type="button">刷新目录</button></div>
+          <div class="admin-system-grid" id="admin-folders-summary"><div><small>当前目录</small><b>读取中…</b></div><div><small>直接漫画</small><b>—</b></div><div><small>下级目录</small><b>—</b></div></div>
+          <p class="admin-muted" id="admin-folders-root">活动漫画库根目录：读取中…</p>
+          <div class="admin-picker-current" id="admin-folders-current">—</div>
+          <div class="admin-queue-tools"><button class="admin-action-button" id="admin-folders-up" type="button" disabled>上一级</button><button class="admin-quiet-button" id="admin-folders-root-button" type="button">回到挂载根目录</button></div>
+          <div class="admin-folder-list" id="admin-folders-list"><p class="admin-muted">正在读取真实目录…</p></div>
+          <p class="admin-settings-message" id="admin-folders-message" role="status" aria-live="polite">目录统计仅计算当前层级，不递归扫描整个 NAS。</p>
+        </div>
+      </section>
       <section class="admin-panel-page" data-admin-panel="scan">
         <div class="admin-card">
           <div class="admin-card-heading"><div><h2>扫描任务</h2><p>读取现有扫描引擎的真实任务状态；扫描期间不会删除原始漫画文件</p></div><span class="admin-status-pill" id="scan-status-pill">● 正在读取</span></div>
