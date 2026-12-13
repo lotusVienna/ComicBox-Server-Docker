@@ -33,4 +33,4 @@ def test_global_back_tracks_library_folder_navigation_and_never_uses_browser_his
 
 def test_app_script_cache_version_was_bumped_for_navigation_fix():
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    assert "library-navigation-back-v1.9.4h" in html
+    assert "system-logs-v1" in html

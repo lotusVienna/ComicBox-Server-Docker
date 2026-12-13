@@ -32,3 +32,8 @@ ComicBox Web（CBWeb）是漫画库管理与阅读的主要入口，提供漫画
 - 不要将 GTB 的 `8781` 管理网页或 CBWeb 的 `8780` 管理端直接暴露到公网。
 - 备份 CBWeb SQLite 数据库时，必须同时备份 GTB Token 加密密钥文件。
 - 文档中的自动化测试结果来自相应开发记录，不等于 Docker 构建或 iStoreOS 实机验收。
+
+
+## 系统日志
+
+后台「系统日志」现已接入 SQLite 持久化事件记录，支持等级/分类/关键词/时间筛选、分页、自动刷新、CSV 导出及 90 天历史清理。详细说明见 [docs/SYSTEM-LOGS.md](docs/SYSTEM-LOGS.md)。

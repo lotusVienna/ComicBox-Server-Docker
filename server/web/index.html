@@ -147,7 +147,30 @@
       <section class="admin-panel-page" data-admin-panel="scan"><div class="admin-card"><div class="admin-card-heading"><div><h2>扫描任务</h2><p>索引任务与扫描历史</p></div><span class="admin-status-pill">● 空闲</span></div><div class="scan-summary"><div><strong>1,286</strong><small>已索引</small></div><div><strong>0</strong><small>待处理</small></div><div><strong>0</strong><small>错误</small></div></div><div class="admin-placeholder"><b>暂无正在运行的扫描任务</b><p>扫描控制按钮将在后续功能开发阶段接入。</p></div></div></section>
       <section class="admin-panel-page" data-admin-panel="database"><div class="admin-card"><h2>数据库状态</h2><p class="admin-muted">数据库连接与容量信息（演示内容）</p><dl class="admin-info-list"><div><dt>数据库类型</dt><dd>SQLite</dd></div><div><dt>连接状态</dt><dd class="good-text">正常（示例）</dd></div><div><dt>数据库文件</dt><dd>/data/comicbox-server.sqlite3</dd></div><div><dt>备份状态</dt><dd>尚未接入</dd></div></dl></div></section>
       <section class="admin-panel-page" data-admin-panel="system"><div class="admin-card"><h2>系统状态</h2><p class="admin-muted">服务运行环境与资源监控</p><div class="admin-system-grid"><div><small>服务</small><b>ComicBox Server</b><em class="good-text">运行正常</em></div><div><small>监听地址</small><b>0.0.0.0:8780</b><em>Docker Container</em></div><div><small>版本通道</small><b>feature-server-alpha1</b><em>Alpha</em></div></div></div></section>
-      <section class="admin-panel-page" data-admin-panel="logs"><div class="admin-card"><div class="admin-card-heading"><div><h2>系统日志</h2><p>服务事件与错误日志</p></div><span class="admin-muted">示例日志</span></div><div class="admin-log-list"><div><time>18:42:16</time><b class="good-text">INFO</b><span>Library scan completed successfully</span></div><div><time>18:39:02</time><b class="good-text">INFO</b><span>Database connection established</span></div><div><time>18:39:01</time><b class="good-text">INFO</b><span>ComicBox Server started on port 8780</span></div></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="logs">
+        <div class="admin-log-stats" id="admin-log-stats">
+          <article><small>全部日志</small><strong id="log-count-total">—</strong></article>
+          <article><small>INFO</small><strong id="log-count-info">—</strong></article>
+          <article><small>WARNING</small><strong id="log-count-warning">—</strong></article>
+          <article><small>ERROR</small><strong id="log-count-error">—</strong></article>
+          <article><small>CRITICAL</small><strong id="log-count-critical">—</strong></article>
+        </div>
+        <div class="admin-card admin-logs-card">
+          <div class="admin-card-heading"><div><h2>系统日志</h2><p id="admin-logs-summary">读取服务端持久化事件记录</p></div>
+            <div class="admin-log-actions"><button id="admin-logs-refresh" class="admin-action-button" type="button">↻ 刷新</button><button id="admin-logs-export" class="admin-action-button" type="button">↓ 导出 CSV</button><button id="admin-logs-cleanup" class="admin-quiet-button" type="button">清理 90 天前日志</button></div>
+          </div>
+          <div class="admin-log-filters">
+            <input id="admin-logs-search" type="search" placeholder="搜索事件或日志内容…" autocomplete="off">
+            <select id="admin-logs-level"><option value="">全部等级</option><option>DEBUG</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option></select>
+            <select id="admin-logs-category"><option value="">全部分类</option></select>
+            <input id="admin-logs-start" type="datetime-local" aria-label="开始时间">
+            <input id="admin-logs-end" type="datetime-local" aria-label="结束时间">
+          </div>
+          <div id="admin-logs-message" class="admin-settings-message" role="status">正在读取系统日志…</div>
+          <div class="admin-log-list" id="admin-log-list" aria-live="polite"><div class="admin-log-empty">正在读取日志…</div></div>
+          <div class="admin-log-footer"><span id="admin-logs-count">—</span><div class="admin-log-pagination"><button id="admin-logs-prev" class="admin-quiet-button" type="button">上一页</button><span id="admin-logs-page">第 1 / 1 页</span><button id="admin-logs-next" class="admin-quiet-button" type="button">下一页</button></div></div>
+        </div>
+      </section>
       <section class="admin-panel-page" data-admin-panel="settings">
         <div class="admin-settings-toolbar"><div><h2>服务器配置</h2><p>读取当前运行实例的实际配置与存储状态</p></div><button id="admin-settings-reload" class="admin-settings-reload-icon" type="button" title="重新读取配置" aria-label="重新读取配置"><span aria-hidden="true">↻</span></button></div>
         <div id="admin-settings-message" class="admin-settings-message" role="status">正在读取服务器配置…</div>
@@ -191,4 +214,4 @@
     <footer class="admin-picker-footer"><span id="admin-picker-selected">尚未选择目录</span><button id="admin-picker-confirm" class="admin-action-button" type="button" disabled>选择此目录</button></footer>
   </section>
 </div>
-<script src="/app.js?v=library-navigation-back-v1.9.4h" defer></script></body></html>
+<script src="/app.js?v=system-logs-v1" defer></script></body></html>

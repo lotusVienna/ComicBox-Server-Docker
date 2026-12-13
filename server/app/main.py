@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from .config import settings
 from . import security
+from . import log_store
 
 # Original Docker-mounted library root; never widen this boundary after UI path changes.
 _CONFIGURED_LIBRARY_MOUNT_ROOT = settings.library_root.resolve()
@@ -30,6 +31,81 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
+
+
+
+
+def _record_log(level: str, category: str, event: str, message: str, source: str = "comicbox") -> None:
+    """Best-effort persistent event logging; logging must never break core requests."""
+    try:
+        log_store.write_log(settings.database_path, level, category, event, message, source)
+    except Exception:
+        # Avoid recursive logging when the log database itself is unavailable.
+        pass
+
+
+@app.middleware("http")
+async def _log_server_errors(request: Request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        _record_log("ERROR", "http", "request.exception",
+                    f"{request.method} {request.url.path} raised {type(exc).__name__}: {exc}")
+        raise
+    if response.status_code >= 500:
+        _record_log("ERROR", "http", "request.server_error",
+                    f"{request.method} {request.url.path} returned HTTP {response.status_code}")
+    return response
+
+
+@app.get("/api/admin/logs")
+def admin_logs(
+    level: str | None = Query(default=None, max_length=16),
+    category: str | None = Query(default=None, max_length=48),
+    q: str | None = Query(default=None, max_length=200),
+    start: float | None = Query(default=None, ge=0),
+    end: float | None = Query(default=None, ge=0),
+    page: int = Query(default=1, ge=1, le=1000000),
+    page_size: int = Query(default=50, ge=10, le=100),
+):
+    if start is not None and end is not None and start > end:
+        raise HTTPException(status_code=400, detail="开始时间不能晚于结束时间")
+    return log_store.query_logs(settings.database_path, level=level, category=category,
+                                q=q, start=start, end=end, page=page, page_size=page_size)
+
+
+@app.get("/api/admin/logs/export")
+def admin_logs_export(
+    level: str | None = Query(default=None, max_length=16),
+    category: str | None = Query(default=None, max_length=48),
+    q: str | None = Query(default=None, max_length=200),
+    start: float | None = Query(default=None, ge=0),
+    end: float | None = Query(default=None, ge=0),
+):
+    import csv
+    from io import StringIO
+    rows = log_store.export_logs(settings.database_path, level=level, category=category,
+                                 q=q, start=start, end=end)
+    output = StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["id", "timestamp", "level", "category", "event", "message", "source"])
+    for row in rows:
+        writer.writerow([row["id"], row["created_at"], row["level"], row["category"],
+                         row["event"], row["message"], row["source"]])
+    return Response(content="\\ufeff" + output.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="comicbox-system-logs.csv"' })
+
+
+class LogCleanupRequest(BaseModel):
+    older_than_days: int = Field(default=90, ge=1, le=3650)
+
+
+@app.post("/api/admin/logs/cleanup")
+def admin_logs_cleanup(payload: LogCleanupRequest):
+    deleted = log_store.prune_logs(settings.database_path, payload.older_than_days)
+    _record_log("WARNING", "system", "logs.cleanup",
+                f"已清理超过 {payload.older_than_days} 天的历史日志，共删除 {deleted} 条")
+    return {"ok": True, "deleted": deleted, "older_than_days": payload.older_than_days}
 
 
 # GTB connection management is intentionally not protected by a separate
@@ -71,11 +147,14 @@ async def admin_gtb_test(payload: dict):
 async def admin_gtb_connect(payload: dict):
     result = await admin_gtb_test(payload)
     security.save_gtb_connection(str(payload["base_url"]), str(payload["token"]))
+    _record_log("INFO", "gtb", "gtb.connected",
+                f"已连接 GTB 服务：{str(payload['base_url']).rstrip('/')}")
     return {"paired": True, **result}
 
 @app.post("/api/admin/gtb/disconnect")
 async def admin_gtb_disconnect():
     security.clear_gtb_connection()
+    _record_log("WARNING", "gtb", "gtb.disconnected", "已断开 GTB 服务连接")
     return {"paired": False}
 
 
@@ -226,13 +305,17 @@ async def gallery_add_job(payload: GalleryJobRequest):
     if not __import__("re").fullmatch(r"https?://(?:www\.)?e-hentai\.org/g/\d+/[0-9a-f]+/?(?:\?.*)?", payload.url.strip(), __import__("re").I):
         raise HTTPException(status_code=400, detail="目前只支持 E-Hentai 画廊地址")
     _gallery_root()  # Fail early when the dedicated writable target is not mounted.
-    return await _gallery_request("POST", "/api/v1/jobs", payload={"url": payload.url.strip()})
+    result = await _gallery_request("POST", "/api/v1/jobs", payload={"url": payload.url.strip()})
+    _record_log("INFO", "gtb", "gallery.job.created", "已向 GTB 提交画廊下载任务")
+    return result
 
 @app.post("/api/admin/gallery/jobs/{job_id}/{action}")
 async def gallery_job_action(job_id: str, action: str):
     if action not in {"pause", "resume", "remove"}:
         raise HTTPException(status_code=400, detail="不支持的任务操作")
-    return await _gallery_request("POST", f"/api/v1/jobs/{job_id}/{action}")
+    result = await _gallery_request("POST", f"/api/v1/jobs/{job_id}/{action}")
+    _record_log("INFO", "gtb", f"gallery.job.{action}", f"已对 GTB 下载任务执行操作：{action}")
+    return result
 
 @app.post("/api/admin/gallery/settings")
 async def gallery_save_settings(payload: GallerySettingsRequest):
@@ -298,6 +381,9 @@ def _refresh_library_snapshot() -> None:
     if not _scan_lock.acquire(blocking=False):
         return
     db_path = settings.database_path
+    scan_started_at = time.time()
+    _record_log("INFO", "library", "scan.started",
+                f"开始扫描漫画目录：{settings.library_root}")
     try:
         _ensure_library_tables(db_path)
         with sqlite3.connect(str(db_path), timeout=10) as db:
@@ -352,6 +438,9 @@ def _refresh_library_snapshot() -> None:
             db.execute("UPDATE library_cache_state SET last_scan=?,scanning=0,error=NULL WHERE id=1", (now,))
             db.commit()
         _scan_state.update(running=False, last_scan=now, error=None)
+        duration = round(time.time() - scan_started_at, 2)
+        _record_log("INFO", "library", "scan.completed",
+                    f"漫画库扫描完成：识别 {len(items)} 个文件，耗时 {duration} 秒")
     except Exception as exc:
         try:
             with sqlite3.connect(str(db_path), timeout=10) as db:
@@ -359,6 +448,8 @@ def _refresh_library_snapshot() -> None:
         except sqlite3.Error:
             pass
         _scan_state.update(running=False, error=str(exc))
+        _record_log("ERROR", "library", "scan.failed",
+                    f"漫画库扫描失败：{type(exc).__name__}: {exc}")
     finally:
         _scan_lock.release()
 
@@ -377,6 +468,9 @@ def _start_library_refresh() -> bool:
 def _startup_library_cache() -> None:
     _load_runtime_config()
     _ensure_library_tables(settings.database_path)
+    log_store.ensure_log_table(settings.database_path)
+    _record_log("INFO", "system", "service.started",
+                f"ComicBox Server 已启动，监听端口 {settings.port}")
     # Cached content is already available to /api/library before this scan ends.
     _start_library_refresh()
 
@@ -539,6 +633,8 @@ def update_library_root(payload: LibraryRootUpdate):
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"保存配置失败：{exc}")
     settings.library_root = candidate
+    _record_log("WARNING", "system", "library.root.changed",
+                f"漫画库根目录已更改为：{candidate}")
     _start_library_refresh()
     return {"ok": True, "library_root": str(candidate), "scan_started": True}
 
@@ -640,6 +736,8 @@ def edit_comic_metadata(comic_id: str, payload: MetadataEdit):
     try:
         manifest, backup = update_cbx_manifest(write_candidate, payload.changes, settings.database_path.parent / "cbx-backups", settings.max_archive_entries)
         _sync_library_cache(read_candidate, root, manifest)
+        _record_log("INFO", "library", "comic.metadata.updated",
+                    f"已更新漫画元数据：{read_candidate.name}")
         return {"ok": True, "comic_id": manifest.get("comic_id"), "metadata": manifest, "backup": Path(backup).name}
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

@@ -400,7 +400,71 @@ $("gallery-clear-done").onclick=async()=>{
 };
 // Admin UI preview: page navigation only; all displayed values are mock data.
 const adminTitles={dashboard:["仪表盘","漫画库与服务运行情况总览"],library:["漫画库管理","漫画资源位置与格式概览"],folders:["目录管理","查看漫画库目录结构"],scan:["扫描与索引","扫描任务与索引状态"],database:["数据库管理","数据库连接与存储信息"],system:["系统状态","服务运行环境与资源信息"],logs:["系统日志","查看服务事件与运行日志"],settings:["系统设置","ComicBox 基础配置" ]};
-function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="library")loadAdminLibrary();}
+function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="library")loadAdminLibrary();if(page==="logs")loadAdminLogs();}
+
+let adminLogsPage=1, adminLogsPages=1, adminLogsTimer=null, adminLogsDebounce=null;
+function logQueryString(includePage=true){
+ const params=new URLSearchParams();
+ const level=$("admin-logs-level")?.value||"",category=$("admin-logs-category")?.value||"",q=$("admin-logs-search")?.value.trim()||"";
+ if(level)params.set("level",level);if(category)params.set("category",category);if(q)params.set("q",q);
+ const start=$("admin-logs-start")?.value,end=$("admin-logs-end")?.value;
+ if(start){const v=Date.parse(start);if(Number.isFinite(v))params.set("start",String(v/1000));}
+ if(end){const v=Date.parse(end);if(Number.isFinite(v))params.set("end",String(v/1000));}
+ if(includePage){params.set("page",String(adminLogsPage));params.set("page_size","50");}
+ return params.toString();
+}
+function logDate(value){const d=new Date(Number(value)*1000);return Number.isNaN(d.getTime())?"—":d.toLocaleString();}
+function logLevelClass(level){return "log-level-"+String(level||"INFO").toLowerCase();}
+async function loadAdminLogs(){
+ const message=$("admin-logs-message");if(!message)return;
+ message.textContent="正在读取系统日志…";message.className="admin-settings-message";
+ try{
+  const response=await api("/api/admin/logs?"+logQueryString());const data=await response.json();
+  $("log-count-total").textContent=Number(data.overall_total??data.total??0).toLocaleString();
+  for(const level of ["INFO","WARNING","ERROR","CRITICAL"])$("log-count-"+level.toLowerCase()).textContent=Number(data.counts?.[level]||0).toLocaleString();
+  const category=$("admin-logs-category"),selected=category.value;
+  category.replaceChildren();const allOption=document.createElement("option");allOption.value="";allOption.textContent="全部分类";category.append(allOption);
+  for(const name of data.categories||[]){const option=document.createElement("option");option.value=name;option.textContent=name;category.append(option);}
+  category.value=(data.categories||[]).includes(selected)?selected:"";
+  const list=$("admin-log-list");list.replaceChildren();
+  if(!data.items?.length){const empty=document.createElement("div");empty.className="admin-log-empty";empty.textContent="没有符合条件的日志记录。";list.append(empty);}
+  else for(const item of data.items){
+   const row=document.createElement("article");row.className="admin-log-row";
+   const time=document.createElement("time");time.textContent=logDate(item.created_at);
+   const level=document.createElement("b");level.className=logLevelClass(item.level);level.textContent=item.level;
+   const body=document.createElement("div");body.className="admin-log-body";
+   const heading=document.createElement("div");heading.className="admin-log-heading";
+   const event=document.createElement("strong");event.textContent=item.event||"event";
+   const categoryTag=document.createElement("span");categoryTag.textContent=item.category||"system";
+   heading.append(event,categoryTag);
+   const detail=document.createElement("p");detail.textContent=item.message||"";
+   const source=document.createElement("small");source.textContent=item.source||"comicbox";
+   body.append(heading,detail,source);row.append(time,level,body);list.append(row);
+  }
+  adminLogsPages=Number(data.pages||1);adminLogsPage=Number(data.page||1);
+  $("admin-logs-count").textContent=`共 ${Number(data.total||0).toLocaleString()} 条记录`;
+  $("admin-logs-page").textContent=`第 ${adminLogsPage} / ${adminLogsPages} 页`;
+  $("admin-logs-prev").disabled=adminLogsPage<=1;$("admin-logs-next").disabled=adminLogsPage>=adminLogsPages;
+  message.textContent=`最后更新：${new Date().toLocaleTimeString()} · 自动刷新间隔 15 秒`;
+  message.className="admin-settings-message success";
+ }catch(err){message.textContent="读取日志失败："+(err.message||err);message.className="admin-settings-message error";}
+}
+function scheduleAdminLogsRefresh(){if(adminLogsDebounce)clearTimeout(adminLogsDebounce);adminLogsDebounce=setTimeout(()=>{adminLogsPage=1;loadAdminLogs();},300);}
+["admin-logs-search","admin-logs-level","admin-logs-category","admin-logs-start","admin-logs-end"].forEach(id=>$(id)?.addEventListener(id==="admin-logs-search"?"input":"change",scheduleAdminLogsRefresh));
+$("admin-logs-refresh")?.addEventListener("click",loadAdminLogs);
+$("admin-logs-prev")?.addEventListener("click",()=>{if(adminLogsPage>1){adminLogsPage--;loadAdminLogs();}});
+$("admin-logs-next")?.addEventListener("click",()=>{if(adminLogsPage<adminLogsPages){adminLogsPage++;loadAdminLogs();}});
+$("admin-logs-export")?.addEventListener("click",()=>{window.location.href="/api/admin/logs/export?"+logQueryString(false);});
+$("admin-logs-cleanup")?.addEventListener("click",async()=>{
+ if(!confirm("确定删除 90 天以前的历史日志吗？此操作不可撤销。"))return;
+ const button=$("admin-logs-cleanup");button.disabled=true;
+ try{const response=await api("/api/admin/logs/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({older_than_days:90})});const result=await response.json();$("admin-logs-message").textContent=`清理完成，删除 ${result.deleted} 条历史日志。`;await loadAdminLogs();}
+ catch(err){$("admin-logs-message").textContent="清理失败："+(err.message||err);}
+ finally{button.disabled=false;}
+});
+if(adminLogsTimer)clearInterval(adminLogsTimer);
+adminLogsTimer=setInterval(()=>{if(!$("admin-view").hidden&&document.querySelector('[data-admin-panel="logs"].active'))loadAdminLogs();},15000);
+
 function openAdmin(){["library-view","detail-view","reader-view","admin-view"].forEach(id=>$(id).hidden=id!=="admin-view");document.body.classList.remove("library-active","reader-active");document.body.classList.add("admin-active");window.scrollTo(0,0);showAdminPage("dashboard");}
 function closeAdmin(){document.body.classList.remove("admin-active");show("library-view");}
 $("admin-open").onclick=openAdmin;$("admin-nav").onclick=e=>{const b=e.target.closest("button[data-admin-page]");if(b)showAdminPage(b.dataset.adminPage)};document.querySelectorAll("[data-admin-jump]").forEach(b=>b.onclick=()=>showAdminPage(b.dataset.adminJump));

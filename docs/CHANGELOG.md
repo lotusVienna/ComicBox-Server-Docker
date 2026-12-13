@@ -70,3 +70,11 @@
 - 后台返回仍回到漫画库首页；阅读器、详情页和目录层级继续按应用内导航返回。
 - 移除首页返回操作中的浏览器历史回退，避免离开 ComicBox。
 - Pytest 仅从 `server/tests` 收集测试；清理 ZIP 中重复嵌套的 `server/server` 源码副本及重复文档副本。
+
+
+## System Logs
+
+- Added SQLite-backed persistent application event logging.
+- Added log filtering, severity counters, pagination, 15-second refresh and CSV export.
+- Added 90-day cleanup and bounded log retention.
+- Added service, library scan, GTB and server-error event records.

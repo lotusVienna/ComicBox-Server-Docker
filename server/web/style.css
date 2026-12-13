@@ -903,3 +903,35 @@ body.modal-open{overflow:hidden}
 #admin-view.admin-page[hidden]{
   display:none!important;
 }
+
+
+/* Persistent system logs */
+.admin-log-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:15px}
+.admin-log-stats article{padding:14px 16px;border:1px solid #2b303c;border-radius:11px;background:linear-gradient(145deg,#1b1e27,#181a21)}
+.admin-log-stats small{display:block;color:#858d9c;font-size:10px}
+.admin-log-stats strong{display:block;margin-top:8px;font-size:23px;font-variant-numeric:tabular-nums}
+.admin-logs-card{min-width:0}
+.admin-log-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+.admin-log-filters{display:grid;grid-template-columns:minmax(180px,2fr) repeat(4,minmax(125px,1fr));gap:9px;margin-bottom:13px}
+.admin-log-filters input,.admin-log-filters select{width:100%;min-width:0;height:38px;padding:0 10px;border:1px solid #303541;border-radius:8px;background:#191c23;color:#dce0e9;font-size:11px}
+.admin-log-list{min-height:120px}
+.admin-log-row{display:grid;grid-template-columns:150px 78px minmax(0,1fr);gap:13px;align-items:start;padding:14px 7px;border-bottom:1px solid #2a2e38}
+.admin-log-row>time{padding-top:2px;color:#8a92a1;font-family:ui-monospace,monospace;font-size:10px}
+.admin-log-row> b{width:max-content;padding:3px 7px;border-radius:5px;font-size:9px}
+.log-level-debug{background:#292d38;color:#aab1bf}
+.log-level-info{background:#1d3b31;color:#78dba8}
+.log-level-warning{background:#493b24;color:#f0c477}
+.log-level-error{background:#4b292d;color:#ff969e}
+.log-level-critical{background:#632b32;color:#fff;font-weight:800}
+.admin-log-body{min-width:0}
+.admin-log-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.admin-log-heading strong{color:#e2e5ed;font-size:11px}
+.admin-log-heading span{padding:2px 6px;border-radius:4px;background:#292d38;color:#9da6b6;font-size:9px}
+.admin-log-body p{margin:6px 0;color:#b9c0cd;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.admin-log-body small{color:#737d8e;font-size:9px}
+.admin-log-empty{padding:35px 10px;text-align:center;color:#828b9b;font-size:12px}
+.admin-log-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;color:#858d9c;font-size:10px}
+.admin-log-pagination{display:flex;align-items:center;gap:9px}
+.admin-log-pagination button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:900px){.admin-log-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-log-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.admin-log-actions{justify-content:flex-start}.admin-log-filters{grid-template-columns:1fr 1fr}.admin-log-row{grid-template-columns:1fr 65px;gap:7px}.admin-log-row>time{grid-column:1/-1}.admin-log-body{grid-column:1/-1}.admin-log-footer{align-items:flex-start;flex-direction:column}.admin-log-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
