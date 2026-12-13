@@ -414,17 +414,27 @@ async function loadAdminScanStatus(){if(adminScanLoading)return;adminScanLoading
  $("scan-failed").textContent=Number(t.failed||0).toLocaleString();
  const pct=Math.max(0,Math.min(100,Number(t.progress_percent)||0));$("scan-progress-bar").style.width=pct+"%";$("scan-progress-percent").textContent=pct.toFixed(1)+"%";
  $("scan-progress-label").textContent=t.current_file?`正在处理：${t.current_file}`:(t.status==="completed"?"最近一次扫描已完成":t.status==="failed"?"最近一次扫描失败":t.status==="interrupted"?"上次扫描因服务重启而中断":"等待扫描任务");
- const statusLabels={running:"● 扫描中",completed:"● 已完成",failed:"● 扫描失败",interrupted:"● 上次扫描中断",starting:"● 正在启动",idle:"● 空闲"};$("scan-status-pill").textContent=statusLabels[t.status]||"● 空闲";
+ const statusLabels={running:"● 扫描中",pausing:"● 正在暂停",paused:"● 已暂停",cancelling:"● 正在取消",cancelled:"● 已取消",completed:"● 已完成",failed:"● 扫描失败",interrupted:"● 上次扫描中断",starting:"● 正在启动",idle:"● 空闲"};$("scan-status-pill").textContent=statusLabels[t.status]||"● 空闲";
  const elapsed=t.started_at?(t.finished_at||Date.now()/1000)-Number(t.started_at):Number(t.duration_seconds)||0;
  $("scan-details-grid").innerHTML=[["扫描类型",t.scan_type==="full"?"完整扫描":"—"],["待处理",Math.max(0,Number(t.total||0)-Number(t.processed||0)).toLocaleString()],["耗时",scanDuration(elapsed)],["成功",Number(t.success||0).toLocaleString()],["开始时间",t.started_at?new Date(Number(t.started_at)*1000).toLocaleString():"—"],["任务状态",t.status||"idle"]].map(([a,b])=>`<div><small>${String(a)}</small><b>${String(b)}</b></div>`).join("");
  $("scan-empty-state").hidden=!!t.task_id;
  $("scan-start-full").disabled=running;$("scan-start-full").textContent=running?"扫描进行中…":"启动完整扫描";
- if(t.error){$("scan-message").textContent="扫描失败："+t.error;$("scan-message").className="admin-settings-message error";}else if(t.status==="completed"){$("scan-message").textContent=`扫描完成：成功 ${t.success||0}，失败 ${t.failed||0}。`;$("scan-message").className="admin-settings-message success";}else if(running){$("scan-message").textContent="扫描正在后台运行；离开此页面不会中断任务。";$("scan-message").className="admin-settings-message";}
+ const paused=t.status==="paused", pausing=t.status==="pausing", cancelling=t.status==="cancelling";
+ $("scan-pause").disabled=!running||paused||pausing||cancelling;
+ $("scan-resume").disabled=!running||(!paused&&!pausing)||cancelling;
+ $("scan-cancel").disabled=!running||cancelling;
+ $("scan-pause").textContent=pausing?"正在暂停…":"暂停扫描";
+ $("scan-resume").textContent=paused?"继续扫描":"继续扫描";
+ $("scan-cancel").textContent=cancelling?"正在取消…":"取消扫描";
+ if(t.error){$("scan-message").textContent="扫描失败："+t.error;$("scan-message").className="admin-settings-message error";}else if(t.status==="completed"){$("scan-message").textContent=`扫描完成：成功 ${t.success||0}，失败 ${t.failed||0}。`;$("scan-message").className="admin-settings-message success";}else if(t.status==="paused"){$("scan-message").textContent="扫描已暂停；可以继续或取消。";$("scan-message").className="admin-settings-message";}else if(t.status==="cancelled"){$("scan-message").textContent="扫描已取消；本次未完成结果未覆盖现有索引。";$("scan-message").className="admin-settings-message";}else if(running){$("scan-message").textContent="扫描正在后台运行；离开此页面不会中断任务。";$("scan-message").className="admin-settings-message";}
  }catch(e){$("scan-message").textContent="读取扫描状态失败："+(e.message||e);$("scan-message").className="admin-settings-message error";}finally{adminScanLoading=false;}}
 $("scan-start-full")?.addEventListener("click",async()=>{const b=$("scan-start-full");b.disabled=true;try{const r=await api("/api/admin/scan/start",{method:"POST"}),d=await r.json();$("scan-message").textContent=d.message||"扫描请求已提交";await loadAdminScanStatus();}catch(e){$("scan-message").textContent="启动扫描失败："+(e.message||e);b.disabled=false;}});
 $("scan-refresh")?.addEventListener("click",loadAdminScanStatus);
+async function scanControlAction(action){const ids={pause:"scan-pause",resume:"scan-resume",cancel:"scan-cancel"},button=$(ids[action]);if(button)button.disabled=true;try{const r=await api(`/api/admin/scan/${action}`,{method:"POST"}),d=await r.json();if(!r.ok)throw new Error(d.detail||d.message||"操作失败");$("scan-message").textContent=d.message||"操作已提交";$("scan-message").className="admin-settings-message";await loadAdminScanStatus();}catch(e){$("scan-message").textContent=(e.message||e);$("scan-message").className="admin-settings-message error";await loadAdminScanStatus();}}
+$("scan-pause")?.addEventListener("click",()=>scanControlAction("pause"));
+$("scan-resume")?.addEventListener("click",()=>scanControlAction("resume"));
+$("scan-cancel")?.addEventListener("click",()=>{if(confirm("确定取消当前扫描？本次未完成扫描结果不会覆盖现有索引。"))scanControlAction("cancel");});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&isAdminScanActive()){loadAdminScanStatus();startAdminScanRefresh();}else stopAdminScanRefresh();});
-$("database-restore-file")?.addEventListener("change",()=>{const f=$("database-restore-file").files?.[0];$("database-restore-filename").textContent=f?f.name:"未选择任何文件";$("database-restore-filename").title=f?f.name:"";});
 
 let adminLogsPage=1, adminLogsPages=1, adminLogsTimer=null, adminLogsDebounce=null, adminLogsLoading=false;
 function isAdminLogsActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="logs"].active')&&document.visibilityState==="visible";}

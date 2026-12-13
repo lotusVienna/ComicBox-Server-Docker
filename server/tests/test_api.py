@@ -321,3 +321,28 @@ def test_full_scan_tracks_real_progress_and_file_failures(tmp_path, monkeypatch)
     assert status["indexed_count"] == 1
     with sqlite3.connect(str(db_path)) as db:
         assert db.execute("SELECT COUNT(*) FROM library_scan_tasks").fetchone()[0] == 1
+
+
+def test_scan_control_endpoints_reject_when_no_task_running():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    client = TestClient(app)
+    assert client.post('/api/admin/scan/pause').status_code == 409
+    assert client.post('/api/admin/scan/resume').status_code == 409
+    assert client.post('/api/admin/scan/cancel').status_code == 409
+
+
+def test_scan_cancel_checkpoint_returns_false(monkeypatch):
+    from app import main
+    with main._scan_control:
+        old_cancel = main._scan_cancel_requested
+        old_pause = main._scan_pause_requested
+        main._scan_cancel_requested = True
+        main._scan_pause_requested = False
+    try:
+        assert main._scan_control_checkpoint() is False
+    finally:
+        with main._scan_control:
+            main._scan_cancel_requested = old_cancel
+            main._scan_pause_requested = old_pause
+            main._scan_control.notify_all()

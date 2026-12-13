@@ -535,12 +535,15 @@ async def gallery_mkdir(payload: dict):
 # waits for a NAS walk. A background worker refreshes the snapshot.
 _scan_lock = threading.Lock()
 _scan_state_lock = threading.RLock()
+_scan_control = threading.Condition(_scan_state_lock)
+_scan_pause_requested = False
+_scan_cancel_requested = False
 _scan_state = {
     "running": False, "last_scan": 0.0, "error": None,
     "task_id": None, "scan_type": None, "status": "idle",
     "started_at": None, "finished_at": None, "total": 0,
     "processed": 0, "success": 0, "failed": 0,
-    "current_file": None, "duration_seconds": 0.0,
+    "current_file": None, "duration_seconds": 0.0, "paused": False,
 }
 
 def _ensure_library_tables(db_path: Path) -> None:
@@ -598,15 +601,62 @@ def _scan_state_snapshot() -> dict:
     return result
 
 
+def _scan_control_checkpoint() -> bool:
+    """Cooperative pause/cancel checkpoint. Returns False when cancellation was requested."""
+    global _scan_pause_requested, _scan_cancel_requested
+    with _scan_control:
+        while _scan_pause_requested and not _scan_cancel_requested:
+            _scan_state["status"] = "paused"
+            _scan_state["paused"] = True
+            _scan_state["current_file"] = _scan_state.get("current_file")
+            snapshot = dict(_scan_state)
+            _scan_control.release()
+            try:
+                _persist_scan_task(snapshot)
+            finally:
+                _scan_control.acquire()
+            _scan_control.wait(timeout=0.5)
+        if _scan_cancel_requested:
+            return False
+        if _scan_state.get("status") == "paused":
+            _scan_state["status"] = "running"
+        _scan_state["paused"] = False
+        return True
+
+
+def _finish_scan_cancelled() -> None:
+    global _scan_pause_requested, _scan_cancel_requested
+    finished = time.time()
+    with _scan_state_lock:
+        _scan_state.update(running=False, status="cancelled", finished_at=finished,
+                           current_file=None, paused=False,
+                           error=None, duration_seconds=round(finished-float(_scan_state.get("started_at") or finished), 2))
+        snapshot = dict(_scan_state)
+    try:
+        with sqlite3.connect(str(settings.database_path), timeout=10) as db:
+            db.execute("UPDATE library_cache_state SET scanning=0,error=NULL WHERE id=1")
+    finally:
+        _persist_scan_task(snapshot)
+        _record_log("WARNING", "library", "scan.cancelled", f"扫描任务已取消，原有索引保持不变：{snapshot.get('task_id')}")
+        with _scan_control:
+            _scan_pause_requested = False
+            _scan_cancel_requested = False
+            _scan_control.notify_all()
+
+
 def _refresh_library_snapshot() -> None:
     if not _scan_lock.acquire(blocking=False):
         return
+    global _scan_pause_requested, _scan_cancel_requested
+    with _scan_control:
+        _scan_pause_requested = False
+        _scan_cancel_requested = False
     scan_started_at = time.time()
     task_id = datetime.datetime.now(datetime.timezone.utc).strftime("scan-%Y%m%dT%H%M%S-") + str(os.getpid())
     state = {"running": True, "last_scan": _scan_state.get("last_scan", 0.0), "error": None,
              "task_id": task_id, "scan_type": "full", "status": "running", "started_at": scan_started_at,
              "finished_at": None, "total": 0, "processed": 0, "success": 0, "failed": 0,
-             "current_file": None, "duration_seconds": 0.0}
+             "current_file": None, "duration_seconds": 0.0, "paused": False}
     with _scan_state_lock:
         _scan_state.update(state)
         initial_snapshot = dict(_scan_state)
@@ -635,6 +685,9 @@ def _refresh_library_snapshot() -> None:
         items = []
         now = time.time()
         for path in paths:
+            if not _scan_control_checkpoint():
+                _finish_scan_cancelled()
+                return
             rel = None
             try:
                 rel = path.relative_to(root).as_posix()
@@ -664,6 +717,9 @@ def _refresh_library_snapshot() -> None:
                 _record_log("WARNING", "library", "scan.file_failed", f"扫描文件失败：{rel or path.name}；{type(exc).__name__}: {exc}")
             if _scan_state["processed"] % 10 == 0 or _scan_state["processed"] == _scan_state["total"]:
                 _persist_scan_task(_scan_state_snapshot())
+        if not _scan_control_checkpoint():
+            _finish_scan_cancelled()
+            return
         items.sort(key=lambda row: natural_key(row[1].get("title", "")))
         with sqlite3.connect(str(settings.database_path), timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -676,7 +732,7 @@ def _refresh_library_snapshot() -> None:
         duration = round(time.time() - scan_started_at, 2)
         with _scan_state_lock:
             _scan_state.update(running=False, last_scan=now, error=None, status="completed", finished_at=time.time(),
-                               current_file=None, duration_seconds=duration)
+                               current_file=None, duration_seconds=duration, paused=False)
             snapshot = dict(_scan_state)
         _persist_scan_task(snapshot)
         _record_log("INFO", "library", "scan.completed",
@@ -694,6 +750,11 @@ def _refresh_library_snapshot() -> None:
         _persist_scan_task(snapshot)
         _record_log("ERROR", "library", "scan.failed", f"漫画库扫描失败：{type(exc).__name__}: {exc}")
     finally:
+        with _scan_control:
+            if _scan_state.get("status") in {"completed", "failed", "cancelled"}:
+                _scan_pause_requested = False
+                _scan_cancel_requested = False
+                _scan_control.notify_all()
         _scan_lock.release()
 
 def _start_library_refresh() -> bool:
@@ -916,6 +977,53 @@ def admin_scan_start():
     if not started:
         return {"ok": False, "started": False, "message": "扫描任务正在运行", "task": state}
     return {"ok": True, "started": True, "message": "扫描任务已启动", "task": _scan_state_snapshot()}
+
+
+@app.post("/api/admin/scan/pause")
+def admin_scan_pause():
+    global _scan_pause_requested
+    with _scan_control:
+        if not _scan_state.get("running"):
+            raise HTTPException(status_code=409, detail="当前没有正在运行的扫描任务")
+        if _scan_state.get("status") == "paused":
+            return {"ok": True, "message": "扫描任务已经暂停", "task": _scan_state_snapshot()}
+        _scan_pause_requested = True
+        _scan_state["status"] = "pausing"
+        snapshot = dict(_scan_state)
+    _persist_scan_task(snapshot)
+    return {"ok": True, "message": "已请求暂停，当前文件处理完成后生效", "task": _scan_state_snapshot()}
+
+
+@app.post("/api/admin/scan/resume")
+def admin_scan_resume():
+    global _scan_pause_requested
+    with _scan_control:
+        if not _scan_state.get("running"):
+            raise HTTPException(status_code=409, detail="当前没有可继续的扫描任务")
+        if not _scan_pause_requested and _scan_state.get("status") != "paused":
+            raise HTTPException(status_code=409, detail="扫描任务当前未暂停")
+        _scan_pause_requested = False
+        _scan_state["status"] = "running"
+        _scan_state["paused"] = False
+        snapshot = dict(_scan_state)
+        _scan_control.notify_all()
+    _persist_scan_task(snapshot)
+    return {"ok": True, "message": "扫描任务已继续", "task": _scan_state_snapshot()}
+
+
+@app.post("/api/admin/scan/cancel")
+def admin_scan_cancel():
+    global _scan_cancel_requested, _scan_pause_requested
+    with _scan_control:
+        if not _scan_state.get("running"):
+            raise HTTPException(status_code=409, detail="当前没有可取消的扫描任务")
+        _scan_cancel_requested = True
+        _scan_pause_requested = False
+        _scan_control.notify_all()
+        _scan_state["status"] = "cancelling"
+        snapshot = dict(_scan_state)
+    _persist_scan_task(snapshot)
+    return {"ok": True, "message": "已请求取消；正在安全结束当前文件处理，现有索引不会被本次未完成扫描覆盖", "task": _scan_state_snapshot()}
 
 
 @app.get("/api/library")
