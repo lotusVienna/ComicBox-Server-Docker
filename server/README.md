@@ -39,3 +39,12 @@ Gallery endpoints require a reachable GTB service and a matching service token.
 - GTB staging: `/staging` (read-only from CBWeb).
 
 Do not delete the `comicbox_data` Docker volume; it contains server-side identity mappings and reading progress.
+
+### CBX ZIP expansion limits
+
+The scanner defaults to a maximum declared uncompressed size of 1 GiB per ZIP member and 8 GiB per archive, to support large animated GIF/WebP CBX files while retaining ZIP-bomb safeguards. These byte limits can be overridden with positive integer environment variables:
+
+- `COMICBOX_MAX_ZIP_MEMBER_BYTES`
+- `COMICBOX_MAX_ZIP_TOTAL_BYTES`
+
+The 20,000-entry cap, duplicate-member checks, CBX path validation, and CRC checks remain enabled.

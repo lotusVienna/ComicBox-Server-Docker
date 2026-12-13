@@ -4,6 +4,7 @@ import re
 import zipfile
 import time
 import sqlite3
+import os
 from pathlib import Path, PurePosixPath
 from typing import Any
 from .identity import resolve_comic_uuid
@@ -11,6 +12,23 @@ from .identity import resolve_comic_uuid
 ARCHIVE_EXTENSIONS = {".cbz", ".cbx"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 IGNORED = {"thumbs.db", "desktop.ini", ".ds_store"}
+
+# Generous defaults for large animated CBX files. Operators can tune these
+# limits without changing code; ZIP safety checks remain enabled.
+def _env_limit(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a positive integer (bytes)") from exc
+    if value <= 0:
+        raise RuntimeError(f"{name} must be a positive integer (bytes)")
+    return value
+
+MAX_ZIP_MEMBER_BYTES = _env_limit("COMICBOX_MAX_ZIP_MEMBER_BYTES", 1024 * 1024 * 1024)
+MAX_ZIP_TOTAL_BYTES = _env_limit("COMICBOX_MAX_ZIP_TOTAL_BYTES", 8 * 1024 * 1024 * 1024)
 
 def natural_key(value: str):
     return [int(part) if part.isdigit() else part.casefold()
@@ -44,8 +62,8 @@ def _archives(root: Path):
 
 
 def _validate_archive(infos: list[zipfile.ZipInfo], max_entries: int = 20000,
-                      max_member_bytes: int = 268435456,
-                      max_total_bytes: int = 2147483648) -> set[str]:
+                      max_member_bytes: int = MAX_ZIP_MEMBER_BYTES,
+                      max_total_bytes: int = MAX_ZIP_TOTAL_BYTES) -> set[str]:
     """Validate ZIP directory ambiguity and declared expansion limits."""
     if len(infos) > max_entries:
         raise ValueError("Archive contains too many entries")

@@ -166,3 +166,38 @@ def test_cbx_archive_expansion_limit_is_enforced(tmp_path):
             assert "ZIP_LIMIT_EXCEEDED" in str(exc)
         else:
             raise AssertionError("oversized member must be rejected")
+
+
+def test_large_animated_member_is_allowed_by_default_limit():
+    from app.library import _validate_archive, MAX_ZIP_MEMBER_BYTES, MAX_ZIP_TOTAL_BYTES
+    info = zipfile.ZipInfo("pages/animated.webp")
+    info.file_size = 300 * 1024 * 1024  # larger than the old 256 MiB cap
+    info.compress_size = 20 * 1024 * 1024
+    assert _validate_archive([info]) == {"pages/animated.webp"}
+    assert MAX_ZIP_MEMBER_BYTES == 1024 * 1024 * 1024
+    assert MAX_ZIP_TOTAL_BYTES == 8 * 1024 * 1024 * 1024
+
+
+def test_large_archive_still_respects_member_and_total_limits():
+    from app.library import _validate_archive
+    member = zipfile.ZipInfo("pages/huge.gif")
+    member.file_size = 1024 * 1024 * 1024 + 1
+    member.compress_size = 1
+    try:
+        _validate_archive([member])
+    except ValueError as exc:
+        assert "ZIP_LIMIT_EXCEEDED" in str(exc)
+    else:
+        raise AssertionError("member limit must remain enforced")
+
+    a = zipfile.ZipInfo("pages/a.gif")
+    b = zipfile.ZipInfo("pages/b.gif")
+    a.file_size = 5 * 1024 * 1024 * 1024
+    b.file_size = 4 * 1024 * 1024 * 1024
+    a.compress_size = b.compress_size = 1
+    try:
+        _validate_archive([a, b])
+    except ValueError as exc:
+        assert "ZIP_LIMIT_EXCEEDED" in str(exc)
+    else:
+        raise AssertionError("total expansion limit must remain enforced")

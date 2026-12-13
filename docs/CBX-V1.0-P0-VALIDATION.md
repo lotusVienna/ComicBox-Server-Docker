@@ -47,3 +47,13 @@ PYTHONPATH=. pytest -q
 - 本次尚未在 iStoreOS 或生产 Docker 容器实机验收。
 - ZIP CRC 检查会读取归档成员数据，较大的 CBX 会增加扫描 I/O；需要在实际 NAS 上观察耗时。
 - 本次未修改 UI、数据库 schema、扫描任务状态机、GTB API 或 Service Token 逻辑。
+
+## P0.1 ZIP expansion limit adjustment
+
+- Previous defaults (256 MiB/member, 2 GiB/archive) incorrectly rejected some existing animated GIF/WebP CBX files.
+- New defaults: 1 GiB per ZIP member and 8 GiB total declared expansion.
+- ZIP entry count limit remains 20,000.
+- Duplicate ZIP member detection, safe CBX page paths, CRC validation, and metadata checks remain enabled.
+- Optional environment overrides (integer bytes): `COMICBOX_MAX_ZIP_MEMBER_BYTES` and `COMICBOX_MAX_ZIP_TOTAL_BYTES`.
+- Automated regression tests cover acceptance above the former 256 MiB member cap and rejection above the new member/total caps.
+- This is a source-level fix only. The six affected production CBX files have not been retested on iStoreOS in this environment.
