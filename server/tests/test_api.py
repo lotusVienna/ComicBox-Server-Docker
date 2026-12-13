@@ -402,3 +402,20 @@ def test_incremental_scan_preserves_last_good_row_for_corrupt_existing_archive(t
     assert retained == original
     assert errors == 1
     assert main._scan_state_snapshot()["failed"] == 1
+
+
+def test_service_startup_does_not_trigger_automatic_scan(tmp_path, monkeypatch):
+    # Startup must prepare persistent state without launching a full library scan.
+    db_path = tmp_path / "startup.sqlite3"
+    monkeypatch.setattr(main.settings, "database_path", db_path)
+    monkeypatch.setattr(main, "_load_runtime_config", lambda: None)
+    monkeypatch.setattr(main, "_start_library_refresh", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("startup must not start a scan")))
+    monkeypatch.setattr(main.log_store, "ensure_log_table", lambda *args, **kwargs: None)
+    monkeypatch.setattr(main, "_record_log", lambda *args, **kwargs: None)
+
+    main._startup_library_cache()
+
+    assert db_path.exists()
+    with __import__("sqlite3").connect(str(db_path)) as db:
+        state = db.execute("SELECT scanning FROM library_cache_state WHERE id=1").fetchone()
+    assert state == (0,)

@@ -824,8 +824,8 @@ def _startup_library_cache() -> None:
     log_store.ensure_log_table(settings.database_path)
     _record_log("INFO", "system", "service.started",
                 f"ComicBox Server 已启动，监听端口 {settings.port}")
-    # Cached content is already available to /api/library before this scan ends.
-    _start_library_refresh()
+    # Do not start a full scan automatically at service startup.
+    # Scans are user-initiated from the Scan & Index page; cached index remains available.
 
 
 @app.get("/api/admin/system-status")
