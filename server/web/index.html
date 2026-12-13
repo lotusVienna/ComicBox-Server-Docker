@@ -146,12 +146,12 @@
       <section class="admin-panel-page" data-admin-panel="folders">
         <div class="admin-card">
           <div class="admin-card-heading"><div><h2>真实目录结构</h2><p>只浏览已挂载的漫画目录；不会移动或删除原始文件</p></div><button class="admin-action-button" id="admin-folders-refresh" type="button">刷新目录</button></div>
-          <div class="admin-system-grid" id="admin-folders-summary"><div><small>当前目录</small><b>读取中…</b></div><div><small>直接漫画</small><b>—</b></div><div><small>下级目录</small><b>—</b></div></div>
+          <div class="admin-system-grid" id="admin-folders-summary"><div><small>当前目录</small><b>读取中…</b></div><div><small>递归漫画</small><b>—</b></div><div><small>目录容量</small><b>—</b></div><div><small>下级目录</small><b>—</b></div><div><small>存储状态</small><b>—</b></div></div>
           <p class="admin-muted" id="admin-folders-root">活动漫画库根目录：读取中…</p>
           <div class="admin-picker-current" id="admin-folders-current">—</div>
           <div class="admin-queue-tools"><button class="admin-action-button" id="admin-folders-up" type="button" disabled>上一级</button><button class="admin-quiet-button" id="admin-folders-root-button" type="button">回到挂载根目录</button></div>
           <div class="admin-folder-list" id="admin-folders-list"><p class="admin-muted">正在读取真实目录…</p></div>
-          <p class="admin-settings-message" id="admin-folders-message" role="status" aria-live="polite">目录统计仅计算当前层级，不递归扫描整个 NAS。</p>
+          <p class="admin-settings-message" id="admin-folders-message" role="status" aria-live="polite">递归统计仅计算 CBZ/CBX 文件，设有遍历上限；存储状态反映容器内可访问性。</p>
         </div>
       </section>
       <section class="admin-panel-page" data-admin-panel="scan">

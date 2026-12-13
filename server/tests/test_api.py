@@ -439,9 +439,14 @@ def test_admin_directories_returns_real_directories_and_direct_comic_counts(tmp_
     assert data["active_root"] == str(root.resolve())
     assert data["comic_count"] == 1
     assert data["directory_count"] == 1
+    assert data["recursive_comic_count"] == 3
+    assert data["archive_bytes"] == len(b"not scanned; directory listing only") + len(b"placeholder") * 2
+    assert data["storage"]["status"] == "available"
     assert data["directories"][0]["name"] == "Series A"
     assert data["directories"][0]["comic_count"] == 1
     assert data["directories"][0]["directory_count"] == 1
+    assert data["directories"][0]["recursive_comic_count"] == 2
+    assert data["directories"][0]["archive_bytes"] == len(b"not scanned; directory listing only") + len(b"placeholder")
 
     nested = TestClient(app).get("/api/admin/directories", params={"path": str(root / "Series A")})
     assert nested.status_code == 200

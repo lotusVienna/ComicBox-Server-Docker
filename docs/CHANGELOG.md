@@ -140,3 +140,11 @@
 - Preserve the last known-good index row when an existing archive becomes unreadable.
 - Reconcile missing paths only after a completed scan snapshot; source archives remain untouched.
 - Added Scan & Index UI controls and change/error summary.
+
+## Directory Management Phase 5.2 — Recursive Statistics and Storage Availability
+
+- Added bounded recursive CBZ/CBX counts and archive file-size totals to directory browsing.
+- Added per-child recursive statistics, directory counts, and archive size display.
+- Added container-side storage availability and mount metadata reporting.
+- Recursive traversal does not follow symlinks, remains inside the configured mount boundary, and stops at 10,000 entries per traversal.
+- No scan is started and no comic files, index records, or active library-root settings are modified by browsing.

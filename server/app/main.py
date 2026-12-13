@@ -1137,9 +1137,45 @@ def _save_runtime_library_root(new_root: Path) -> None:
     temp_path.replace(config_path)
 
 
+def _directory_recursive_stats(start: Path, boundary: Path, max_entries: int = 10000) -> dict:
+    """Bounded recursive stats; never follows symlinks or leaves the mounted root."""
+    comics = total_bytes = directories = visited = errors = 0
+    truncated = False
+    stack = [start]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    visited += 1
+                    if visited > max_entries:
+                        truncated = True
+                        stack.clear()
+                        break
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            child = Path(entry.path)
+                            child.resolve(strict=True).relative_to(boundary)
+                            directories += 1
+                            stack.append(child)
+                        elif entry.is_file(follow_symlinks=False) and Path(entry.name).suffix.lower() in {".cbz", ".cbx"}:
+                            stat = entry.stat(follow_symlinks=False)
+                            comics += 1
+                            total_bytes += stat.st_size
+                    except (OSError, ValueError):
+                        errors += 1
+        except OSError:
+            errors += 1
+    return {"recursive_comic_count": comics, "archive_bytes": total_bytes,
+            "recursive_directory_count": directories, "stats_truncated": truncated,
+            "stats_errors": errors, "entries_visited": min(visited, max_entries)}
+
+
 @app.get("/api/admin/directories")
 def admin_directories(path: str | None = Query(default=None, max_length=1024)):
-    """List readable child directories within the original Docker library mount."""
+    """List real directories and bounded recursive archive statistics within the Docker mount."""
     mount_root = _CONFIGURED_LIBRARY_MOUNT_ROOT
     candidate = Path(path).expanduser() if path else settings.library_root
     try:
@@ -1148,49 +1184,68 @@ def admin_directories(path: str | None = Query(default=None, max_length=1024)):
     except (OSError, ValueError):
         raise HTTPException(status_code=400, detail="目录不存在，或超出已挂载漫画库范围")
     if not candidate.is_dir() or not os.access(candidate, os.R_OK | os.X_OK):
-        raise HTTPException(status_code=400, detail="目录不可读取")
+        raise HTTPException(status_code=503, detail="目录不可访问；请检查存储挂载状态和容器权限")
+
     directories = []
     comic_count = 0
+    direct_bytes = 0
     try:
         for child in candidate.iterdir():
             try:
+                if child.is_symlink():
+                    continue
                 resolved = child.resolve(strict=True)
                 resolved.relative_to(mount_root)
                 if resolved.is_dir() and os.access(resolved, os.R_OK | os.X_OK):
-                    child_comics = 0
-                    child_directories = 0
-                    try:
-                        for entry in resolved.iterdir():
-                            try:
-                                if entry.is_file() and entry.suffix.lower() in {".cbz", ".cbx"}:
-                                    child_comics += 1
-                                elif entry.is_dir():
-                                    target = entry.resolve(strict=True)
-                                    target.relative_to(mount_root)
-                                    child_directories += 1
-                            except (OSError, ValueError):
+                    direct_comics = direct_bytes_child = direct_directories = 0
+                    for entry in resolved.iterdir():
+                        try:
+                            if entry.is_symlink():
                                 continue
-                    except OSError:
-                        pass
+                            if entry.is_file() and entry.suffix.lower() in {".cbz", ".cbx"}:
+                                direct_comics += 1
+                                direct_bytes_child += entry.stat(follow_symlinks=False).st_size
+                            elif entry.is_dir():
+                                entry.resolve(strict=True).relative_to(mount_root)
+                                direct_directories += 1
+                        except (OSError, ValueError):
+                            continue
+                    recursive = _directory_recursive_stats(resolved, mount_root)
                     directories.append({"name": child.name, "path": str(resolved),
-                                         "comic_count": child_comics,
-                                         "directory_count": child_directories})
+                                        "comic_count": direct_comics,
+                                        "directory_count": direct_directories,
+                                        "direct_archive_bytes": direct_bytes_child,
+                                        **recursive})
                 elif resolved.is_file() and child.suffix.lower() in {".cbz", ".cbx"}:
                     comic_count += 1
+                    direct_bytes += resolved.stat(follow_symlinks=False).st_size
             except (OSError, ValueError):
                 continue
     except OSError as exc:
-        raise HTTPException(status_code=403, detail=f"无法读取目录：{exc}")
+        raise HTTPException(status_code=503, detail=f"无法读取目录；存储可能未挂载或权限不足：{exc}")
+
     directories.sort(key=lambda item: item["name"].casefold())
+    recursive = _directory_recursive_stats(candidate, mount_root)
+    mount = _mount_details(candidate)
+    try:
+        root_stat = candidate.stat()
+        mount_available = True
+        device_id = root_stat.st_dev
+    except OSError:
+        mount_available = False
+        device_id = None
     parent = candidate.parent if candidate != mount_root else None
     return {
-        "current": str(candidate),
-        "active_root": str(settings.library_root.resolve()),
-        "mount_root": str(mount_root),
-        "parent": str(parent) if parent else None,
-        "comic_count": comic_count,
-        "directory_count": len(directories),
-        "directories": directories,
+        "current": str(candidate), "active_root": str(settings.library_root.resolve()),
+        "mount_root": str(mount_root), "parent": str(parent) if parent else None,
+        "comic_count": comic_count, "direct_archive_bytes": direct_bytes,
+        "directory_count": len(directories), "directories": directories,
+        **recursive,
+        "storage": {"status": "available" if mount_available else "unavailable",
+                    "mountpoint": mount.get("mountpoint"),
+                    "filesystem": mount.get("filesystem"), "source": mount.get("source"),
+                    "device_id": device_id,
+                    "note": "容器内目录可访问；仅凭容器视角不能保证远端 NAS 服务端健康。"},
     }
 
 
