@@ -119,3 +119,10 @@
 - Show a verifiable restore receipt: uploaded filename, integrity/schema checks, restored file size, table and library record counts, and timestamp.
 - Re-open and verify the live database after restore; automatically roll back from the pre-restore safety backup if post-write verification fails.
 - Include restore source and result details in system logs.
+
+## Phase 4.2 — Real scan task status
+
+- Connected the Scan & Index admin page to the existing archive scanner.
+- Added persistent scan task status and real counters in the existing SQLite database.
+- Added explicit full-scan start and status APIs, duplicate-start protection, progress polling, per-file failure counts, and interrupted-task marking after service restart.
+- Pause/resume/cancel and scan-history UI remain out of scope for this phase.

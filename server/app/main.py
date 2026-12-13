@@ -534,7 +534,14 @@ async def gallery_mkdir(payload: dict):
 # Persistent library snapshot: the Web UI reads SQLite immediately and never
 # waits for a NAS walk. A background worker refreshes the snapshot.
 _scan_lock = threading.Lock()
-_scan_state = {"running": False, "last_scan": 0.0, "error": None}
+_scan_state_lock = threading.RLock()
+_scan_state = {
+    "running": False, "last_scan": 0.0, "error": None,
+    "task_id": None, "scan_type": None, "status": "idle",
+    "started_at": None, "finished_at": None, "total": 0,
+    "processed": 0, "success": 0, "failed": 0,
+    "current_file": None, "duration_seconds": 0.0,
+}
 
 def _ensure_library_tables(db_path: Path) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -547,6 +554,13 @@ def _ensure_library_tables(db_path: Path) -> None:
             id INTEGER PRIMARY KEY CHECK(id=1), last_scan REAL NOT NULL DEFAULT 0,
             scanning INTEGER NOT NULL DEFAULT 0, error TEXT)""")
         db.execute("INSERT OR IGNORE INTO library_cache_state(id,last_scan,scanning,error) VALUES(1,0,0,NULL)")
+        db.execute("""CREATE TABLE IF NOT EXISTS library_scan_tasks (
+            task_id TEXT PRIMARY KEY, scan_type TEXT NOT NULL, status TEXT NOT NULL,
+            started_at REAL NOT NULL, finished_at REAL, total INTEGER NOT NULL DEFAULT 0,
+            processed INTEGER NOT NULL DEFAULT 0, success INTEGER NOT NULL DEFAULT 0,
+            failed INTEGER NOT NULL DEFAULT 0, current_file TEXT, error TEXT,
+            duration_seconds REAL NOT NULL DEFAULT 0)""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_library_scan_tasks_started ON library_scan_tasks(started_at DESC)")
         db.execute("""CREATE TABLE IF NOT EXISTS reading_progress (
             path TEXT PRIMARY KEY, page INTEGER NOT NULL DEFAULT 1, updated_at REAL NOT NULL)""")
 
@@ -563,24 +577,49 @@ def _cached_library(db_path: Path) -> tuple[list[dict], dict]:
             continue
     return items, {"last_scan": float(state[0] or 0), "scanning": bool(state[1]), "error": state[2]}
 
+def _persist_scan_task(state: dict) -> None:
+    try:
+        with sqlite3.connect(str(settings.database_path), timeout=10) as db:
+            db.execute("""INSERT OR REPLACE INTO library_scan_tasks
+                (task_id,scan_type,status,started_at,finished_at,total,processed,success,failed,current_file,error,duration_seconds)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (state.get("task_id"), state.get("scan_type") or "full", state.get("status") or "idle",
+                 state.get("started_at") or time.time(), state.get("finished_at"), int(state.get("total",0)),
+                 int(state.get("processed",0)), int(state.get("success",0)), int(state.get("failed",0)),
+                 state.get("current_file"), state.get("error"), float(state.get("duration_seconds",0))))
+    except sqlite3.Error as exc:
+        _record_log("ERROR", "library", "scan.state_persist_failed", f"扫描任务状态保存失败：{exc}")
+
+
+def _scan_state_snapshot() -> dict:
+    with _scan_state_lock:
+        result = dict(_scan_state)
+    result["progress_percent"] = round(result["processed"] * 100 / result["total"], 1) if result["total"] else (100.0 if result["status"] == "completed" else 0.0)
+    return result
+
+
 def _refresh_library_snapshot() -> None:
     if not _scan_lock.acquire(blocking=False):
         return
-    db_path = settings.database_path
     scan_started_at = time.time()
-    _record_log("INFO", "library", "scan.started",
-                f"开始扫描漫画目录：{settings.library_root}")
+    task_id = datetime.datetime.now(datetime.timezone.utc).strftime("scan-%Y%m%dT%H%M%S-") + str(os.getpid())
+    state = {"running": True, "last_scan": _scan_state.get("last_scan", 0.0), "error": None,
+             "task_id": task_id, "scan_type": "full", "status": "running", "started_at": scan_started_at,
+             "finished_at": None, "total": 0, "processed": 0, "success": 0, "failed": 0,
+             "current_file": None, "duration_seconds": 0.0}
+    with _scan_state_lock:
+        _scan_state.update(state)
+        initial_snapshot = dict(_scan_state)
+    _persist_scan_task(initial_snapshot)
+    _record_log("INFO", "library", "scan.started", f"开始扫描漫画目录：{settings.library_root}；任务：{task_id}")
     try:
-        _ensure_library_tables(db_path)
-        with sqlite3.connect(str(db_path), timeout=10) as db:
+        _ensure_library_tables(settings.database_path)
+        with sqlite3.connect(str(settings.database_path), timeout=10) as db:
             db.execute("UPDATE library_cache_state SET scanning=1,error=NULL WHERE id=1")
         root = settings.library_root.resolve()
         if not root.is_dir():
             raise RuntimeError(f"漫画目录不可用：{root}")
-        # Reuse cached archive metadata when mtime+size are unchanged. The NAS
-        # directory tree is checked in the background, but unchanged CBZ/CBX
-        # archives are not reopened or decompressed on every server start.
-        with sqlite3.connect(str(db_path), timeout=10) as db:
+        with sqlite3.connect(str(settings.database_path), timeout=10) as db:
             old_rows = db.execute("SELECT comic_path,payload,file_mtime,file_size FROM library_cache").fetchall()
         old = {}
         for rel, payload, mtime, size in old_rows:
@@ -588,34 +627,45 @@ def _refresh_library_snapshot() -> None:
                 old[rel] = (json.loads(payload), float(mtime), int(size))
             except (TypeError, ValueError, json.JSONDecodeError):
                 continue
+        paths = list(_archives(root))
+        with _scan_state_lock:
+            _scan_state["total"] = len(paths)
+            snapshot = dict(_scan_state)
+        _persist_scan_task(snapshot)
         items = []
         now = time.time()
-        for path in _archives(root):
+        for path in paths:
+            rel = None
             try:
-                st = path.stat()
                 rel = path.relative_to(root).as_posix()
+                with _scan_state_lock:
+                    _scan_state["current_file"] = rel
+                    _scan_state["processed"] += 1
+                st = path.stat()
                 cached = old.get(rel)
                 if cached and cached[1] == st.st_mtime and cached[2] == st.st_size:
                     item = dict(cached[0])
                 else:
-                    item = inspect_archive(path, settings.max_archive_entries, db_path)
+                    item = inspect_archive(path, settings.max_archive_entries, settings.database_path)
                     item["id"] = rel
                     item["_absolute_path"] = str(path)
                     classify_comic(item, rel)
                     item.pop("_absolute_path", None)
-                # Progress is small local SQLite data and can change independently
-                # of the archive timestamp.
-                with sqlite3.connect(str(db_path), timeout=5) as progress_db:
-                    progress_row = progress_db.execute(
-                        "SELECT page,updated_at FROM reading_progress WHERE path=?",
-                        (str(path.resolve()),)).fetchone()
+                with sqlite3.connect(str(settings.database_path), timeout=5) as progress_db:
+                    progress_row = progress_db.execute("SELECT page,updated_at FROM reading_progress WHERE path=?", (str(path.resolve()),)).fetchone()
                 item["last_page"] = int(progress_row[0]) if progress_row else 0
                 item["progress_updated"] = float(progress_row[1]) if progress_row else 0
                 items.append((rel, item, st.st_mtime, st.st_size))
-            except (OSError, ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError):
-                continue
+                with _scan_state_lock:
+                    _scan_state["success"] += 1
+            except (OSError, ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError) as exc:
+                with _scan_state_lock:
+                    _scan_state["failed"] += 1
+                _record_log("WARNING", "library", "scan.file_failed", f"扫描文件失败：{rel or path.name}；{type(exc).__name__}: {exc}")
+            if _scan_state["processed"] % 10 == 0 or _scan_state["processed"] == _scan_state["total"]:
+                _persist_scan_task(_scan_state_snapshot())
         items.sort(key=lambda row: natural_key(row[1].get("title", "")))
-        with sqlite3.connect(str(db_path), timeout=30) as db:
+        with sqlite3.connect(str(settings.database_path), timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM library_cache")
             for rel, item, mtime, size in items:
@@ -623,29 +673,39 @@ def _refresh_library_snapshot() -> None:
                            (rel, json.dumps(item, ensure_ascii=False), mtime, size, now))
             db.execute("UPDATE library_cache_state SET last_scan=?,scanning=0,error=NULL WHERE id=1", (now,))
             db.commit()
-        _scan_state.update(running=False, last_scan=now, error=None)
         duration = round(time.time() - scan_started_at, 2)
+        with _scan_state_lock:
+            _scan_state.update(running=False, last_scan=now, error=None, status="completed", finished_at=time.time(),
+                               current_file=None, duration_seconds=duration)
+            snapshot = dict(_scan_state)
+        _persist_scan_task(snapshot)
         _record_log("INFO", "library", "scan.completed",
-                    f"漫画库扫描完成：识别 {len(items)} 个文件，耗时 {duration} 秒")
+                    f"漫画库扫描完成：成功 {snapshot['success']}，失败 {snapshot['failed']}，耗时 {duration} 秒")
     except Exception as exc:
         try:
-            with sqlite3.connect(str(db_path), timeout=10) as db:
+            with sqlite3.connect(str(settings.database_path), timeout=10) as db:
                 db.execute("UPDATE library_cache_state SET scanning=0,error=? WHERE id=1", (str(exc),))
         except sqlite3.Error:
             pass
-        _scan_state.update(running=False, error=str(exc))
-        _record_log("ERROR", "library", "scan.failed",
-                    f"漫画库扫描失败：{type(exc).__name__}: {exc}")
+        with _scan_state_lock:
+            _scan_state.update(running=False, error=str(exc), status="failed", finished_at=time.time(),
+                               current_file=None, duration_seconds=round(time.time()-scan_started_at, 2))
+            snapshot = dict(_scan_state)
+        _persist_scan_task(snapshot)
+        _record_log("ERROR", "library", "scan.failed", f"漫画库扫描失败：{type(exc).__name__}: {exc}")
     finally:
         _scan_lock.release()
 
 def _start_library_refresh() -> bool:
-    if _scan_state.get("running"):
-        return False
-    if not _scan_lock.acquire(blocking=False):
-        return False
-    _scan_lock.release()
-    _scan_state["running"] = True
+    # Serialize the request-side check so two rapid clicks cannot queue two workers.
+    with _scan_state_lock:
+        if _scan_state.get("running"):
+            return False
+        if not _scan_lock.acquire(blocking=False):
+            return False
+        _scan_lock.release()
+        _scan_state["running"] = True
+        _scan_state["status"] = "starting"
     worker = threading.Thread(target=_refresh_library_snapshot, name="comicbox-library-refresh", daemon=True)
     worker.start()
     return True
@@ -654,6 +714,9 @@ def _start_library_refresh() -> bool:
 def _startup_library_cache() -> None:
     _load_runtime_config()
     _ensure_library_tables(settings.database_path)
+    with sqlite3.connect(str(settings.database_path), timeout=10) as db:
+        db.execute("UPDATE library_scan_tasks SET status='interrupted',finished_at=?,error='服务重启，扫描任务未完成' WHERE status='running'", (time.time(),))
+        db.execute("UPDATE library_cache_state SET scanning=0 WHERE id=1")
     log_store.ensure_log_table(settings.database_path)
     _record_log("INFO", "system", "service.started",
                 f"ComicBox Server 已启动，监听端口 {settings.port}")
@@ -830,6 +893,30 @@ def health():
         cache_state = {"last_scan": 0, "scanning": False, "error": None}
     return {"status": "ok", "service": "comicbox-server", "version": app.version,
             "library_scanning": cache_state["scanning"], "library_last_scan": cache_state["last_scan"]}
+
+@app.get("/api/admin/scan/status")
+def admin_scan_status():
+    _ensure_library_tables(settings.database_path)
+    state = _scan_state_snapshot()
+    with sqlite3.connect(str(settings.database_path), timeout=5) as db:
+        indexed = db.execute("SELECT COUNT(*) FROM library_cache").fetchone()[0]
+        latest = db.execute("SELECT task_id,scan_type,status,started_at,finished_at,total,processed,success,failed,current_file,error,duration_seconds FROM library_scan_tasks ORDER BY started_at DESC LIMIT 1").fetchone()
+    if not state.get("task_id") and latest:
+        keys = ("task_id","scan_type","status","started_at","finished_at","total","processed","success","failed","current_file","error","duration_seconds")
+        state.update(dict(zip(keys, latest)))
+        state["running"] = state.get("status") == "running"
+        state["progress_percent"] = round(state["processed"] * 100 / state["total"], 1) if state["total"] else 0
+    return {"ok": True, "task": state, "indexed_count": indexed}
+
+
+@app.post("/api/admin/scan/start")
+def admin_scan_start():
+    started = _start_library_refresh()
+    state = _scan_state_snapshot()
+    if not started:
+        return {"ok": False, "started": False, "message": "扫描任务正在运行", "task": state}
+    return {"ok": True, "started": True, "message": "扫描任务已启动", "task": _scan_state_snapshot()}
+
 
 @app.get("/api/library")
 def library(q: str | None = Query(default=None, max_length=200)):

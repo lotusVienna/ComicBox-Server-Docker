@@ -144,7 +144,18 @@
           </section>
         </div>
       <section class="admin-panel-page" data-admin-panel="folders"><div class="admin-card"><div class="admin-card-heading"><div><h2>目录结构</h2><p>漫画库目录概览（演示数据）</p></div><span class="admin-muted">42 个目录</span></div><div class="admin-folder-list"><div>📁 <b>漫画</b><span>628 部</span></div><div>📁 <b>画集</b><span>312 部</span></div><div>📁 <b>同人志</b><span>246 部</span></div><div>📁 <b>其他</b><span>100 部</span></div></div></div></section>
-      <section class="admin-panel-page" data-admin-panel="scan"><div class="admin-card"><div class="admin-card-heading"><div><h2>扫描任务</h2><p>索引任务与扫描历史</p></div><span class="admin-status-pill">● 空闲</span></div><div class="scan-summary"><div><strong>1,286</strong><small>已索引</small></div><div><strong>0</strong><small>待处理</small></div><div><strong>0</strong><small>错误</small></div></div><div class="admin-placeholder"><b>暂无正在运行的扫描任务</b><p>扫描控制按钮将在后续功能开发阶段接入。</p></div></div></section>
+      <section class="admin-panel-page" data-admin-panel="scan">
+        <div class="admin-card">
+          <div class="admin-card-heading"><div><h2>扫描任务</h2><p>读取现有扫描引擎的真实任务状态；扫描期间不会删除原始漫画文件</p></div><span class="admin-status-pill" id="scan-status-pill">● 正在读取</span></div>
+          <div class="scan-summary"><div><strong id="scan-indexed">—</strong><small>当前已索引</small></div><div><strong id="scan-processed">—</strong><small>本次已处理</small></div><div><strong id="scan-failed">—</strong><small>本次失败</small></div></div>
+          <div class="admin-progress"><span id="scan-progress-bar" style="width:0%"></span></div>
+          <div class="admin-card-foot"><span id="scan-progress-label">等待扫描状态</span><span id="scan-progress-percent">0%</span></div>
+          <div class="admin-system-grid" id="scan-details-grid"><div><small>扫描类型</small><b>—</b></div><div><small>待处理</small><b>—</b></div><div><small>耗时</small><b>—</b></div></div>
+          <div class="admin-queue-tools" style="margin-top:16px"><button class="admin-action-button primary-action" id="scan-start-full" type="button">启动完整扫描</button><button class="admin-action-button" id="scan-refresh" type="button">刷新状态</button></div>
+          <div id="scan-message" class="admin-settings-message" role="status" aria-live="polite">扫描会复用现有索引；本阶段仅接入完整扫描与真实进度。</div>
+          <div class="admin-placeholder" id="scan-empty-state"><b>暂无扫描任务</b><p>启动完整扫描后，这里会显示实时处理进度。</p></div>
+        </div>
+      </section>
       <section class="admin-panel-page" data-admin-panel="database">
         <article class="admin-card"><div class="admin-card-heading"><div><h2>数据库状态</h2><p>读取 SQLite 文件与 WAL 元数据；不会自动执行完整性扫描</p></div><button class="admin-action-button" id="database-refresh" type="button">刷新</button></div><div class="admin-system-grid" id="database-info-grid"><div><small>数据库</small><b>读取中…</b></div></div><p class="admin-muted" id="database-path-label">—</p></article>
         <article class="admin-card" style="margin-top:16px"><div class="admin-card-heading"><div><h2>数据库备份</h2><p>使用 SQLite Backup API 创建一致性备份，包含已提交的 WAL 数据</p></div><button class="admin-action-button primary-action" id="database-create-backup" type="button">立即创建备份</button></div><div id="database-message" class="admin-settings-message" role="status" aria-live="polite">备份保存在数据库目录下的 database-backups，可下载到本地。</div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>备份文件</th><th>大小</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="database-backup-list"><tr><td colspan="4">正在读取备份列表…</td></tr></tbody></table></div></article>

@@ -400,7 +400,30 @@ $("gallery-clear-done").onclick=async()=>{
 };
 // Admin UI preview: page navigation only; all displayed values are mock data.
 const adminTitles={dashboard:["仪表盘","漫画库与服务运行情况总览"],library:["漫画库管理","漫画资源位置与格式概览"],folders:["目录管理","查看漫画库目录结构"],scan:["扫描与索引","扫描任务与索引状态"],database:["数据库管理","数据库连接与存储信息"],system:["系统状态","服务运行环境与资源信息"],logs:["系统日志","查看服务事件与运行日志"],settings:["系统设置","ComicBox 基础配置" ]};
-function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="database")loadAdminDatabase();if(page==="system"){loadAdminSystemStatus();startAdminSystemRefresh();}else stopAdminSystemRefresh();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
+function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="database")loadAdminDatabase();if(page==="scan"){loadAdminScanStatus();startAdminScanRefresh();}else stopAdminScanRefresh();if(page==="system"){loadAdminSystemStatus();startAdminSystemRefresh();}else stopAdminSystemRefresh();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
+
+let adminScanTimer=null,adminScanLoading=false;
+function isAdminScanActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="scan"].active')&&document.visibilityState==="visible";}
+function stopAdminScanRefresh(){if(adminScanTimer){clearInterval(adminScanTimer);adminScanTimer=null;}}
+function startAdminScanRefresh(){stopAdminScanRefresh();if(!isAdminScanActive())return;adminScanTimer=setInterval(()=>{if(isAdminScanActive())loadAdminScanStatus();else stopAdminScanRefresh();},2500);}
+function scanDuration(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return `${Math.floor(n/60)}分${n%60}秒`;}
+async function loadAdminScanStatus(){if(adminScanLoading)return;adminScanLoading=true;try{
+ const r=await api("/api/admin/scan/status"),d=await r.json(),t=d.task||{},running=!!t.running;
+ $("scan-indexed").textContent=Number(d.indexed_count||0).toLocaleString();
+ $("scan-processed").textContent=Number(t.processed||0).toLocaleString();
+ $("scan-failed").textContent=Number(t.failed||0).toLocaleString();
+ const pct=Math.max(0,Math.min(100,Number(t.progress_percent)||0));$("scan-progress-bar").style.width=pct+"%";$("scan-progress-percent").textContent=pct.toFixed(1)+"%";
+ $("scan-progress-label").textContent=t.current_file?`正在处理：${t.current_file}`:(t.status==="completed"?"最近一次扫描已完成":t.status==="failed"?"最近一次扫描失败":t.status==="interrupted"?"上次扫描因服务重启而中断":"等待扫描任务");
+ const statusLabels={running:"● 扫描中",completed:"● 已完成",failed:"● 扫描失败",interrupted:"● 上次扫描中断",starting:"● 正在启动",idle:"● 空闲"};$("scan-status-pill").textContent=statusLabels[t.status]||"● 空闲";
+ const elapsed=t.started_at?(t.finished_at||Date.now()/1000)-Number(t.started_at):Number(t.duration_seconds)||0;
+ $("scan-details-grid").innerHTML=[["扫描类型",t.scan_type==="full"?"完整扫描":"—"],["待处理",Math.max(0,Number(t.total||0)-Number(t.processed||0)).toLocaleString()],["耗时",scanDuration(elapsed)],["成功",Number(t.success||0).toLocaleString()],["开始时间",t.started_at?new Date(Number(t.started_at)*1000).toLocaleString():"—"],["任务状态",t.status||"idle"]].map(([a,b])=>`<div><small>${String(a)}</small><b>${String(b)}</b></div>`).join("");
+ $("scan-empty-state").hidden=!!t.task_id;
+ $("scan-start-full").disabled=running;$("scan-start-full").textContent=running?"扫描进行中…":"启动完整扫描";
+ if(t.error){$("scan-message").textContent="扫描失败："+t.error;$("scan-message").className="admin-settings-message error";}else if(t.status==="completed"){$("scan-message").textContent=`扫描完成：成功 ${t.success||0}，失败 ${t.failed||0}。`;$("scan-message").className="admin-settings-message success";}else if(running){$("scan-message").textContent="扫描正在后台运行；离开此页面不会中断任务。";$("scan-message").className="admin-settings-message";}
+ }catch(e){$("scan-message").textContent="读取扫描状态失败："+(e.message||e);$("scan-message").className="admin-settings-message error";}finally{adminScanLoading=false;}}
+$("scan-start-full")?.addEventListener("click",async()=>{const b=$("scan-start-full");b.disabled=true;try{const r=await api("/api/admin/scan/start",{method:"POST"}),d=await r.json();$("scan-message").textContent=d.message||"扫描请求已提交";await loadAdminScanStatus();}catch(e){$("scan-message").textContent="启动扫描失败："+(e.message||e);b.disabled=false;}});
+$("scan-refresh")?.addEventListener("click",loadAdminScanStatus);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&isAdminScanActive()){loadAdminScanStatus();startAdminScanRefresh();}else stopAdminScanRefresh();});
 
 let adminLogsPage=1, adminLogsPages=1, adminLogsTimer=null, adminLogsDebounce=null, adminLogsLoading=false;
 function isAdminLogsActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="logs"].active')&&document.visibilityState==="visible";}

@@ -272,3 +272,52 @@ def test_admin_gtb_connection_api_has_no_comicbox_admin_login_gate():
     assert TestClient(app).get("/api/admin/auth/status").status_code == 404
     assert TestClient(app).post("/api/admin/auth/login", json={"password": "anything"}).status_code in (404, 405)
 
+
+
+def test_admin_scan_status_uses_real_database_count(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.settings, "database_path", tmp_path / "scan-status.sqlite3")
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    main._ensure_library_tables(main.settings.database_path)
+    with __import__("sqlite3").connect(str(main.settings.database_path)) as db:
+        db.execute("INSERT INTO library_cache(comic_path,payload,file_mtime,file_size,updated_at) VALUES(?,?,?,?,?)",
+                   ("sample.cbz", '{"title":"sample"}', 1, 10, 1))
+    response = TestClient(app).get("/api/admin/scan/status")
+    assert response.status_code == 200
+    assert response.json()["indexed_count"] == 1
+    assert "task" in response.json()
+
+
+def test_scan_task_table_is_created_with_library_tables(tmp_path):
+    import sqlite3
+    db_path = tmp_path / "scan-tasks.sqlite3"
+    main._ensure_library_tables(db_path)
+    with sqlite3.connect(str(db_path)) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(library_scan_tasks)")}
+    assert {"task_id", "status", "total", "processed", "success", "failed"} <= columns
+
+
+def test_full_scan_tracks_real_progress_and_file_failures(tmp_path, monkeypatch):
+    import sqlite3
+    import time
+    import zipfile
+    from io import BytesIO
+    from PIL import Image
+    image = BytesIO()
+    Image.new("RGB", (8, 8), "purple").save(image, "PNG")
+    with zipfile.ZipFile(tmp_path / "valid.cbz", "w") as archive:
+        archive.writestr("1.png", image.getvalue())
+    (tmp_path / "broken.cbz").write_bytes(b"not-a-zip")
+    db_path = tmp_path / "scan-run.sqlite3"
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", db_path)
+    main._ensure_library_tables(db_path)
+    main._refresh_library_snapshot()
+    status = TestClient(app).get("/api/admin/scan/status").json()
+    assert status["task"]["status"] == "completed"
+    assert status["task"]["total"] == 2
+    assert status["task"]["processed"] == 2
+    assert status["task"]["success"] == 1
+    assert status["task"]["failed"] == 1
+    assert status["indexed_count"] == 1
+    with sqlite3.connect(str(db_path)) as db:
+        assert db.execute("SELECT COUNT(*) FROM library_scan_tasks").fetchone()[0] == 1
