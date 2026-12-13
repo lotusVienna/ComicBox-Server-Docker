@@ -782,8 +782,8 @@ async def admin_database_restore_backup(file: UploadFile = File(...)):
                 total += len(chunk)
                 if total > 2 * 1024 * 1024 * 1024: raise HTTPException(413, "备份文件不能超过 2 GB")
                 tmp.write(chunk)
-        result = database_admin.restore_backup(settings.database_path, temp_path)
-        _record_log("WARNING", "database", "database.restore.completed", f"数据库已恢复；恢复前备份：{result['safety_backup']}")
+        result = database_admin.restore_backup(settings.database_path, temp_path, source_name=file.filename or temp_path.name)
+        _record_log("WARNING", "database", "database.restore.completed", f"数据库已恢复并复检通过；来源：{result['source_name']}；记录数：{result['library_cache_count']}；恢复前备份：{result['safety_backup']}")
         return {"ok": True, **result}
     except HTTPException: raise
     except (OSError, sqlite3.Error) as exc:

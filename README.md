@@ -37,3 +37,7 @@ ComicBox Web（CBWeb）是漫画库管理与阅读的主要入口，提供漫画
 ## 系统日志
 
 后台「系统日志」现已接入 SQLite 持久化事件记录，支持等级/分类/关键词/时间筛选、分页、自动刷新、CSV 导出及 90 天历史清理。详细说明见 [docs/SYSTEM-LOGS.md](docs/SYSTEM-LOGS.md)。
+
+
+### Database restore verification (Phase 3.2)
+The database administration page now displays a restore receipt after a successful restore, including the uploaded filename, SQLite integrity and ComicBox schema checks, restored file size, library record counts before/source/after, safety backup name, and verification timestamp. A failed post-restore verification triggers an automatic rollback attempt from the safety backup.

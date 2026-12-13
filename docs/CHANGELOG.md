@@ -113,3 +113,9 @@
 - Added database operation events to system logs.
 - Added `python-multipart` for streamed multipart restore uploads; uploads are capped at 2 GiB.
 - Routine database status reads remain metadata-only; no automatic full integrity scan and no scheduled backups are introduced.
+
+
+## Database Management Phase 3.2
+- Show a verifiable restore receipt: uploaded filename, integrity/schema checks, restored file size, table and library record counts, and timestamp.
+- Re-open and verify the live database after restore; automatically roll back from the pre-restore safety backup if post-write verification fails.
+- Include restore source and result details in system logs.

@@ -935,3 +935,13 @@ body.modal-open{overflow:hidden}
 .admin-log-pagination button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:900px){.admin-log-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-log-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.admin-log-actions{justify-content:flex-start}.admin-log-filters{grid-template-columns:1fr 1fr}.admin-log-row{grid-template-columns:1fr 65px;gap:7px}.admin-log-row>time{grid-column:1/-1}.admin-log-body{grid-column:1/-1}.admin-log-footer{align-items:flex-start;flex-direction:column}.admin-log-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Database restore action: keep clear vertical spacing below the file-picker divider. */
+#database-restore-button{display:inline-flex;align-items:center;margin-top:12px}
+#database-restore-button+.admin-muted{margin-top:10px}
+
+/* Database restore actions and verifiable restore receipt */
+.database-restore-actions{margin-top:12px;margin-bottom:10px;display:flex;align-items:center;gap:10px;}
+.database-restore-result{margin-top:16px;padding:16px;border:1px solid rgba(72,187,120,.35);border-radius:10px;background:rgba(72,187,120,.06);}
+.database-restore-result h3{margin:0 0 12px;color:#75d69a;font-size:15px;}
+.database-restore-result p{margin:10px 0 0;color:var(--text-secondary,#aab0c0);font-size:12px;}

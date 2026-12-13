@@ -34,6 +34,11 @@ def test_restore_creates_safety_backup_and_replaces_data(tmp_path):
     make_db(uploaded, 'restored')
     result = database_admin.restore_backup(db, uploaded)
     assert result['restored'] is True
+    assert result['integrity_check'] == 'ok'
+    assert result['schema_check'] == 'ok'
+    assert result['library_cache_count'] == 1
+    assert result['source_library_cache_count'] == 1
+    assert result['restored_size_bytes'] == db.stat().st_size
     assert read_value(db) == 'restored'
     assert (tmp_path / 'data' / 'database-backups' / result['safety_backup']).is_file()
 
@@ -58,3 +63,18 @@ def test_delete_backup_rejects_arbitrary_paths(tmp_path):
     item = database_admin.create_backup(db)
     assert database_admin.delete_backup(db, item['name']) is True
     assert database_admin.delete_backup(db, '../comicbox.sqlite3') is False
+
+
+def test_restore_reports_source_and_record_counts(tmp_path):
+    db = tmp_path / 'data' / 'comicbox.sqlite3'
+    uploaded = tmp_path / 'user-upload.sqlite3'
+    make_db(db, 'old')
+    with sqlite3.connect(uploaded) as conn:
+        conn.execute('CREATE TABLE library_cache (value TEXT)')
+        conn.executemany('INSERT INTO library_cache(value) VALUES (?)', [('a',), ('b',), ('c',)])
+    result = database_admin.restore_backup(db, uploaded, source_name='chosen-backup.sqlite3')
+    assert result['source_name'] == 'chosen-backup.sqlite3'
+    assert result['before_library_cache_count'] == 1
+    assert result['source_library_cache_count'] == 3
+    assert result['library_cache_count'] == 3
+    assert result['integrity_check'] == 'ok'
