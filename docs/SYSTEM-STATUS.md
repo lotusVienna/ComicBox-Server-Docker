@@ -33,3 +33,10 @@
 - Memory working set deducts `inactive_file` (cgroup v2) or `total_inactive_file` (v1) when exposed. The deducted cache is shown separately; exact Docker CLI parity can vary by cgroup/kernel version.
 - Network rates are derived from two in-memory cumulative-counter samples. First sample has no rate. Counters are namespace-wide, not per-process.
 - Storage includes the backing mount point and filesystem/source when available. Capacity is filesystem capacity, not directory content size.
+
+
+## Phase 2.2 – GTB health semantics
+- GTB does not expose an API-version mechanism; ComicBox no longer requests or displays an API version.
+- Health uses only the existing `GET /api/v1/health` endpoint with the server-side Service Token.
+- Status distinguishes connected/authenticated (200), token rejected (401), forbidden (403), service error (5xx), other HTTP errors, timeout, and connection failure.
+- No token, response body, or credential is exposed to the browser.

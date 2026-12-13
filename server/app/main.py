@@ -693,23 +693,39 @@ async def admin_system_status():
     }
 
 def _check_gtb_health() -> dict:
-    gtb = {"configured": False, "status": "unpaired", "latency_ms": None, "version": None}
+    """Check only the existing GTB health endpoint; GTB has no API-version contract."""
+    gtb = {"configured": False, "status": "unpaired", "auth_status": "not_checked",
+           "latency_ms": None, "http_status": None}
     try:
         connection = security.get_gtb_connection()
-        if connection:
-            gtb["configured"] = True
-            started = time.monotonic()
-            with httpx.Client(timeout=httpx.Timeout(4.0, connect=2.0)) as client:
-                response = client.get(connection["base_url"] + "/api/v1/health",
-                    headers={"X-GTB-Service-Token": connection["token"]})
-            gtb["latency_ms"] = round((time.monotonic()-started)*1000, 1)
-            if response.status_code == 200:
-                try: payload = response.json()
-                except ValueError: payload = {}
-                gtb.update(status="connected", version=payload.get("api_version") or "未提供")
-            else: gtb["status"] = "error"
+        if not connection:
+            return gtb
+        gtb["configured"] = True
+        started = time.monotonic()
+        with httpx.Client(timeout=httpx.Timeout(4.0, connect=2.0)) as client:
+            response = client.get(connection["base_url"] + "/api/v1/health",
+                headers={"X-GTB-Service-Token": connection["token"]})
+        gtb["latency_ms"] = round((time.monotonic()-started)*1000, 1)
+        gtb["http_status"] = response.status_code
+        if response.status_code == 200:
+            gtb.update(status="connected", auth_status="authenticated")
+        elif response.status_code == 401:
+            gtb.update(status="auth_failed", auth_status="rejected")
+        elif response.status_code == 403:
+            gtb.update(status="forbidden", auth_status="forbidden")
+        elif response.status_code >= 500:
+            gtb.update(status="service_error", auth_status="not_confirmed")
+        else:
+            gtb.update(status="http_error", auth_status="not_confirmed")
+    except httpx.TimeoutException:
+        if gtb["configured"]:
+            gtb.update(status="timeout", auth_status="not_confirmed")
+    except httpx.ConnectError:
+        if gtb["configured"]:
+            gtb.update(status="unavailable", auth_status="not_confirmed")
     except Exception:
-        if gtb["configured"]: gtb["status"] = "unavailable"
+        if gtb["configured"]:
+            gtb.update(status="error", auth_status="not_confirmed")
     return gtb
 
 @app.post("/api/admin/system-status/database-check")

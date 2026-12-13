@@ -88,3 +88,36 @@ def test_network_rate_is_unavailable_on_first_sample(monkeypatch, tmp_path):
     assert result["rx_bytes"] == 100
     assert result["tx_bytes"] == 200
     assert result["rx_bytes_per_second"] is None
+
+
+def test_gtb_health_does_not_expect_api_version(monkeypatch):
+    class Response:
+        status_code = 200
+    class Client:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def get(self, *args, **kwargs): return Response()
+    monkeypatch.setattr(main.security, "get_gtb_connection", lambda: {"base_url": "http://gtb", "token": "secret"})
+    monkeypatch.setattr(main.httpx, "Client", Client)
+    result = main._check_gtb_health()
+    assert result["status"] == "connected"
+    assert result["auth_status"] == "authenticated"
+    assert result["http_status"] == 200
+    assert "version" not in result
+
+
+def test_gtb_health_distinguishes_invalid_token(monkeypatch):
+    class Response:
+        status_code = 401
+    class Client:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def get(self, *args, **kwargs): return Response()
+    monkeypatch.setattr(main.security, "get_gtb_connection", lambda: {"base_url": "http://gtb", "token": "bad"})
+    monkeypatch.setattr(main.httpx, "Client", Client)
+    result = main._check_gtb_health()
+    assert result["status"] == "auth_failed"
+    assert result["auth_status"] == "rejected"
+
