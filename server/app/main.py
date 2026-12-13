@@ -14,12 +14,13 @@ import datetime
 from pydantic import BaseModel, Field
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import Response, FileResponse
 from .config import settings
 from . import security
 from . import log_store
+from . import database_admin
 
 # Original Docker-mounted library root; never widen this boundary after UI path changes.
 _CONFIGURED_LIBRARY_MOUNT_ROOT = settings.library_root.resolve()
@@ -732,6 +733,66 @@ def _check_gtb_health() -> dict:
 def admin_system_status_database_check():
     result = _database_integrity_check()
     return result
+
+@app.get("/api/admin/database")
+def admin_database_info():
+    info = _database_health()
+    info["backup_directory"] = str(database_admin.backup_dir(settings.database_path))
+    info["backups"] = database_admin.list_backups(settings.database_path)
+    return info
+
+
+@app.post("/api/admin/database/backups")
+def admin_database_create_backup():
+    try:
+        item = database_admin.create_backup(settings.database_path)
+        _record_log("INFO", "database", "database.backup.created", f"数据库备份已创建：{item['name']}")
+        return {"ok": True, "backup": item}
+    except (OSError, sqlite3.Error) as exc:
+        _record_log("ERROR", "database", "database.backup.failed", f"数据库备份失败：{type(exc).__name__}")
+        raise HTTPException(status_code=500, detail=f"数据库备份失败：{type(exc).__name__}")
+
+
+@app.get("/api/admin/database/backups/{name}")
+def admin_database_download_backup(name: str):
+    if not database_admin._valid_backup_name(name): raise HTTPException(404, "备份不存在")
+    path = database_admin.backup_dir(settings.database_path) / name
+    if not path.is_file(): raise HTTPException(404, "备份不存在")
+    return FileResponse(path, filename=name, media_type="application/vnd.sqlite3")
+
+
+@app.delete("/api/admin/database/backups/{name}")
+def admin_database_delete_backup(name: str):
+    if not database_admin.delete_backup(settings.database_path, name): raise HTTPException(404, "备份不存在")
+    _record_log("WARNING", "database", "database.backup.deleted", f"数据库备份已删除：{name}")
+    return {"ok": True}
+
+
+@app.post("/api/admin/database/restore")
+async def admin_database_restore_backup(file: UploadFile = File(...)):
+    import tempfile
+    suffix = Path(file.filename or "backup.sqlite3").suffix.lower()
+    if suffix not in {".sqlite3", ".db", ".sqlite"}: raise HTTPException(400, "仅支持 SQLite 数据库备份文件")
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix="comicbox-restore-", suffix=".sqlite3", dir=settings.database_path.parent, delete=False) as tmp:
+            temp_path = Path(tmp.name)
+            total = 0
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > 2 * 1024 * 1024 * 1024: raise HTTPException(413, "备份文件不能超过 2 GB")
+                tmp.write(chunk)
+        result = database_admin.restore_backup(settings.database_path, temp_path)
+        _record_log("WARNING", "database", "database.restore.completed", f"数据库已恢复；恢复前备份：{result['safety_backup']}")
+        return {"ok": True, **result}
+    except HTTPException: raise
+    except (OSError, sqlite3.Error) as exc:
+        _record_log("ERROR", "database", "database.restore.failed", f"数据库恢复失败：{type(exc).__name__}")
+        raise HTTPException(400, f"数据库恢复失败：{type(exc).__name__}")
+    finally:
+        if temp_path: temp_path.unlink(missing_ok=True)
+        await file.close()
+
 
 @app.get("/api/admin/settings")
 def admin_settings():

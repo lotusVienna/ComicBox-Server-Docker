@@ -102,3 +102,14 @@
 - Storage cards now identify the backing mount point, filesystem type, and source when `/proc/self/mountinfo` exposes them.
 - Small database files render in bytes/KB/MB rather than misleading `0.00 GB` values.
 - Monitoring remains memory-only; no metrics history is written to disk.
+
+
+## Database Management Phase 3
+
+- Replaced the database-management demo panel with live SQLite metadata and backup management.
+- Added consistent backups through SQLite's online Backup API; backup files are stored under `database-backups/` beside the configured database.
+- Added backup listing, download, and deletion.
+- Added SQLite backup upload/restore with a pre-restore safety backup and validation of SQLite integrity and ComicBox schema before touching the live database.
+- Added database operation events to system logs.
+- Added `python-multipart` for streamed multipart restore uploads; uploads are capped at 2 GiB.
+- Routine database status reads remain metadata-only; no automatic full integrity scan and no scheduled backups are introduced.

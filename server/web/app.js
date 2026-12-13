@@ -400,7 +400,7 @@ $("gallery-clear-done").onclick=async()=>{
 };
 // Admin UI preview: page navigation only; all displayed values are mock data.
 const adminTitles={dashboard:["仪表盘","漫画库与服务运行情况总览"],library:["漫画库管理","漫画资源位置与格式概览"],folders:["目录管理","查看漫画库目录结构"],scan:["扫描与索引","扫描任务与索引状态"],database:["数据库管理","数据库连接与存储信息"],system:["系统状态","服务运行环境与资源信息"],logs:["系统日志","查看服务事件与运行日志"],settings:["系统设置","ComicBox 基础配置" ]};
-function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="system"){loadAdminSystemStatus();startAdminSystemRefresh();}else stopAdminSystemRefresh();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
+function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="database")loadAdminDatabase();if(page==="system"){loadAdminSystemStatus();startAdminSystemRefresh();}else stopAdminSystemRefresh();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
 
 let adminLogsPage=1, adminLogsPages=1, adminLogsTimer=null, adminLogsDebounce=null, adminLogsLoading=false;
 function isAdminLogsActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="logs"].active')&&document.visibilityState==="visible";}
@@ -475,6 +475,25 @@ function openAdmin(){["library-view","detail-view","reader-view","admin-view"].f
 function closeAdmin(){stopAdminLogsRefresh();stopAdminSystemRefresh();document.body.classList.remove("admin-active");show("library-view");}
 $("admin-open").onclick=openAdmin;$("admin-nav").onclick=e=>{const b=e.target.closest("button[data-admin-page]");if(b)showAdminPage(b.dataset.adminPage)};document.querySelectorAll("[data-admin-jump]").forEach(b=>b.onclick=()=>showAdminPage(b.dataset.adminJump));
 
+
+async function loadAdminDatabase(){
+ const message=$("database-message");
+ try{
+  const data=await(await api("/api/admin/database")).json();
+  const state=data.status==="accessible"?"可读取":data.status==="missing"?"文件不存在":"异常";
+  $("database-info-grid").innerHTML=[statusCard("数据库类型","SQLite","当前应用主数据库"),statusCard("文件状态",state,data.check_type||"文件元数据"),statusCard("数据库大小",fmtGB(data.size_bytes),"主数据库文件"),statusCard("WAL / SHM",`${fmtGB(data.wal_size_bytes)} / ${fmtGB(data.shm_size_bytes)}`,"SQLite sidecar 文件")].join("");
+  $("database-path-label").textContent=`数据库路径：${data.path} · 备份目录：${data.backup_directory}`;
+  const rows=data.backups||[];
+  const safeName=n=>String(n).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  $("database-backup-list").innerHTML=rows.length?rows.map(b=>`<tr><td>${safeName(b.name)}</td><td>${fmtGB(b.size_bytes)}</td><td>${new Date(b.created_at*1000).toLocaleString()}</td><td><button class="admin-text-button" data-db-download="${safeName(b.name)}">下载</button> <button class="admin-text-button" data-db-delete="${safeName(b.name)}">删除</button></td></tr>`).join(""):'<tr><td colspan="4">暂无备份</td></tr>';
+  message.textContent=`数据库状态已更新 · ${rows.length} 个备份`;
+  $("database-backup-list").querySelectorAll("[data-db-download]").forEach(b=>b.addEventListener("click",()=>{window.location.href="/api/admin/database/backups/"+encodeURIComponent(b.dataset.dbDownload);}));
+  $("database-backup-list").querySelectorAll("[data-db-delete]").forEach(b=>b.addEventListener("click",async()=>{const name=b.dataset.dbDelete;if(!confirm(`确定删除备份 ${name}？`))return;try{await api("/api/admin/database/backups/"+encodeURIComponent(name),{method:"DELETE"});await loadAdminDatabase();}catch(e){message.textContent="删除失败："+(e.message||e);}}));
+ }catch(err){message.textContent="读取数据库信息失败："+(err.message||err);}
+}
+$("database-refresh")?.addEventListener("click",loadAdminDatabase);
+$("database-create-backup")?.addEventListener("click",async()=>{const b=$("database-create-backup"),m=$("database-message");b.disabled=true;b.textContent="备份中…";try{const r=await api("/api/admin/database/backups",{method:"POST"});const d=await r.json();m.textContent=`备份创建成功：${d.backup.name}（${fmtGB(d.backup.size_bytes)}）`;await loadAdminDatabase();}catch(e){m.textContent="备份失败："+(e.message||e);}finally{b.disabled=false;b.textContent="立即创建备份";}});
+$("database-restore-button")?.addEventListener("click",async()=>{const input=$("database-restore-file"),file=input.files?.[0],m=$("database-message"),b=$("database-restore-button");if(!file){m.textContent="请先选择数据库备份文件。";return;}if(!confirm(`即将使用 ${file.name} 替换当前数据库。系统会先自动备份当前数据库。请确认没有扫描或写入任务正在运行。继续吗？`))return;b.disabled=true;b.textContent="恢复中…";try{const body=new FormData();body.append("file",file);const r=await api("/api/admin/database/restore",{method:"POST",body});const d=await r.json();m.textContent=`恢复成功。恢复前安全备份：${d.safety_backup}。建议重新加载页面。`;input.value="";await loadAdminDatabase();}catch(e){m.textContent="恢复失败："+(e.message||e);}finally{b.disabled=false;b.textContent="上传并恢复数据库";}});
 
 function fmtDuration(seconds){if(seconds==null||!Number.isFinite(Number(seconds)))return "不可用";const s=Math.max(0,Number(seconds)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return `${d?d+"天 ":""}${h}小时 ${m}分钟`; }
 function fmtGB(bytes){if(bytes==null)return "不可用";const n=Number(bytes);return n>=1073741824?`${(n/1073741824).toFixed(2)} GB`:n>=1048576?`${(n/1048576).toFixed(2)} MB`:n>=1024?`${(n/1024).toFixed(1)} KB`:`${n} B`;}
