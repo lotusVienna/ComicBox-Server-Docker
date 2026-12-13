@@ -346,3 +346,59 @@ def test_scan_cancel_checkpoint_returns_false(monkeypatch):
             main._scan_cancel_requested = old_cancel
             main._scan_pause_requested = old_pause
             main._scan_control.notify_all()
+
+
+def test_incremental_scan_skips_unchanged_and_reports_file_diff(tmp_path, monkeypatch):
+    import sqlite3
+    import zipfile
+    root = tmp_path / "library"
+    root.mkdir()
+    def make_archive(name, payload):
+        with zipfile.ZipFile(root / name, "w") as archive:
+            archive.writestr("001.jpg", payload)
+    make_archive("keep.cbz", b"old")
+    make_archive("remove.cbz", b"remove")
+    make_archive("unchanged.cbz", b"same")
+    db_path = tmp_path / "incremental.sqlite3"
+    monkeypatch.setattr(main.settings, "library_root", root)
+    monkeypatch.setattr(main.settings, "database_path", db_path)
+    main._ensure_library_tables(db_path)
+    main._refresh_library_snapshot("full")
+    make_archive("keep.cbz", b"changed-payload")
+    (root / "remove.cbz").unlink()
+    make_archive("new.cbz", b"new")
+    main._refresh_library_snapshot("incremental")
+    state = main._scan_state_snapshot()
+    assert state["status"] == "completed"
+    assert state["added"] == 1
+    assert state["changed"] == 1
+    assert state["removed"] == 1
+    assert state["unchanged"] == 1
+    with sqlite3.connect(str(db_path)) as db:
+        paths = {row[0] for row in db.execute("SELECT comic_path FROM library_cache")}
+    assert paths == {"keep.cbz", "new.cbz", "unchanged.cbz"}
+
+
+def test_incremental_scan_preserves_last_good_row_for_corrupt_existing_archive(tmp_path, monkeypatch):
+    import sqlite3
+    import zipfile
+    root = tmp_path / "library"
+    root.mkdir()
+    archive_path = root / "stable.cbz"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("001.jpg", b"image")
+    db_path = tmp_path / "incremental-error.sqlite3"
+    monkeypatch.setattr(main.settings, "library_root", root)
+    monkeypatch.setattr(main.settings, "database_path", db_path)
+    main._ensure_library_tables(db_path)
+    main._refresh_library_snapshot("full")
+    with sqlite3.connect(str(db_path)) as db:
+        original = db.execute("SELECT payload FROM library_cache WHERE comic_path='stable.cbz'").fetchone()[0]
+    archive_path.write_bytes(b"not a zip archive")
+    main._refresh_library_snapshot("incremental")
+    with sqlite3.connect(str(db_path)) as db:
+        retained = db.execute("SELECT payload FROM library_cache WHERE comic_path='stable.cbz'").fetchone()[0]
+        errors = db.execute("SELECT COUNT(*) FROM library_scan_errors WHERE comic_path='stable.cbz'").fetchone()[0]
+    assert retained == original
+    assert errors == 1
+    assert main._scan_state_snapshot()["failed"] == 1

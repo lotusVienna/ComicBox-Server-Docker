@@ -544,6 +544,7 @@ _scan_state = {
     "started_at": None, "finished_at": None, "total": 0,
     "processed": 0, "success": 0, "failed": 0,
     "current_file": None, "duration_seconds": 0.0, "paused": False,
+    "added": 0, "changed": 0, "unchanged": 0, "removed": 0, "errors": 0,
 }
 
 def _ensure_library_tables(db_path: Path) -> None:
@@ -562,8 +563,20 @@ def _ensure_library_tables(db_path: Path) -> None:
             started_at REAL NOT NULL, finished_at REAL, total INTEGER NOT NULL DEFAULT 0,
             processed INTEGER NOT NULL DEFAULT 0, success INTEGER NOT NULL DEFAULT 0,
             failed INTEGER NOT NULL DEFAULT 0, current_file TEXT, error TEXT,
-            duration_seconds REAL NOT NULL DEFAULT 0)""")
+            duration_seconds REAL NOT NULL DEFAULT 0,
+            added INTEGER NOT NULL DEFAULT 0, changed INTEGER NOT NULL DEFAULT 0,
+            unchanged INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0,
+            errors INTEGER NOT NULL DEFAULT 0)""")
+        task_columns = {row[1] for row in db.execute("PRAGMA table_info(library_scan_tasks)")}
+        for column in ("added", "changed", "unchanged", "removed", "errors"):
+            if column not in task_columns:
+                db.execute(f"ALTER TABLE library_scan_tasks ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
         db.execute("CREATE INDEX IF NOT EXISTS idx_library_scan_tasks_started ON library_scan_tasks(started_at DESC)")
+        db.execute("""CREATE TABLE IF NOT EXISTS library_scan_errors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
+            comic_path TEXT NOT NULL, error_type TEXT NOT NULL, message TEXT NOT NULL,
+            created_at REAL NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_library_scan_errors_task ON library_scan_errors(task_id, created_at DESC)")
         db.execute("""CREATE TABLE IF NOT EXISTS reading_progress (
             path TEXT PRIMARY KEY, page INTEGER NOT NULL DEFAULT 1, updated_at REAL NOT NULL)""")
 
@@ -584,12 +597,14 @@ def _persist_scan_task(state: dict) -> None:
     try:
         with sqlite3.connect(str(settings.database_path), timeout=10) as db:
             db.execute("""INSERT OR REPLACE INTO library_scan_tasks
-                (task_id,scan_type,status,started_at,finished_at,total,processed,success,failed,current_file,error,duration_seconds)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (task_id,scan_type,status,started_at,finished_at,total,processed,success,failed,current_file,error,duration_seconds,added,changed,unchanged,removed,errors)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (state.get("task_id"), state.get("scan_type") or "full", state.get("status") or "idle",
                  state.get("started_at") or time.time(), state.get("finished_at"), int(state.get("total",0)),
                  int(state.get("processed",0)), int(state.get("success",0)), int(state.get("failed",0)),
-                 state.get("current_file"), state.get("error"), float(state.get("duration_seconds",0))))
+                 state.get("current_file"), state.get("error"), float(state.get("duration_seconds",0)),
+                 int(state.get("added",0)), int(state.get("changed",0)), int(state.get("unchanged",0)),
+                 int(state.get("removed",0)), int(state.get("errors",state.get("failed",0)))))
     except sqlite3.Error as exc:
         _record_log("ERROR", "library", "scan.state_persist_failed", f"扫描任务状态保存失败：{exc}")
 
@@ -644,7 +659,7 @@ def _finish_scan_cancelled() -> None:
             _scan_control.notify_all()
 
 
-def _refresh_library_snapshot() -> None:
+def _refresh_library_snapshot(scan_type: str = "full") -> None:
     if not _scan_lock.acquire(blocking=False):
         return
     global _scan_pause_requested, _scan_cancel_requested
@@ -654,9 +669,10 @@ def _refresh_library_snapshot() -> None:
     scan_started_at = time.time()
     task_id = datetime.datetime.now(datetime.timezone.utc).strftime("scan-%Y%m%dT%H%M%S-") + str(os.getpid())
     state = {"running": True, "last_scan": _scan_state.get("last_scan", 0.0), "error": None,
-             "task_id": task_id, "scan_type": "full", "status": "running", "started_at": scan_started_at,
+             "task_id": task_id, "scan_type": scan_type, "status": "running", "started_at": scan_started_at,
              "finished_at": None, "total": 0, "processed": 0, "success": 0, "failed": 0,
-             "current_file": None, "duration_seconds": 0.0, "paused": False}
+             "current_file": None, "duration_seconds": 0.0, "paused": False,
+             "added": 0, "changed": 0, "unchanged": 0, "removed": 0, "errors": 0}
     with _scan_state_lock:
         _scan_state.update(state)
         initial_snapshot = dict(_scan_state)
@@ -683,7 +699,10 @@ def _refresh_library_snapshot() -> None:
             snapshot = dict(_scan_state)
         _persist_scan_task(snapshot)
         items = []
+        discovered = set()
         now = time.time()
+        # Incremental mode trusts the cached payload only when both mtime and size match.
+        # Full mode reparses every archive. Failed existing files retain their last good row.
         for path in paths:
             if not _scan_control_checkpoint():
                 _finish_scan_cancelled()
@@ -691,19 +710,25 @@ def _refresh_library_snapshot() -> None:
             rel = None
             try:
                 rel = path.relative_to(root).as_posix()
+                discovered.add(rel)
                 with _scan_state_lock:
                     _scan_state["current_file"] = rel
                     _scan_state["processed"] += 1
                 st = path.stat()
                 cached = old.get(rel)
-                if cached and cached[1] == st.st_mtime and cached[2] == st.st_size:
+                unchanged = bool(cached and cached[1] == st.st_mtime and cached[2] == st.st_size)
+                if scan_type == "incremental" and unchanged:
                     item = dict(cached[0])
+                    with _scan_state_lock:
+                        _scan_state["unchanged"] += 1
                 else:
                     item = inspect_archive(path, settings.max_archive_entries, settings.database_path)
                     item["id"] = rel
                     item["_absolute_path"] = str(path)
                     classify_comic(item, rel)
                     item.pop("_absolute_path", None)
+                    with _scan_state_lock:
+                        _scan_state["changed" if cached else "added"] += 1
                 with sqlite3.connect(str(settings.database_path), timeout=5) as progress_db:
                     progress_row = progress_db.execute("SELECT page,updated_at FROM reading_progress WHERE path=?", (str(path.resolve()),)).fetchone()
                 item["last_page"] = int(progress_row[0]) if progress_row else 0
@@ -714,16 +739,33 @@ def _refresh_library_snapshot() -> None:
             except (OSError, ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError) as exc:
                 with _scan_state_lock:
                     _scan_state["failed"] += 1
+                    _scan_state["errors"] += 1
                 _record_log("WARNING", "library", "scan.file_failed", f"扫描文件失败：{rel or path.name}；{type(exc).__name__}: {exc}")
+                try:
+                    with sqlite3.connect(str(settings.database_path), timeout=5) as error_db:
+                        error_db.execute("INSERT INTO library_scan_errors(task_id,comic_path,error_type,message,created_at) VALUES(?,?,?,?,?)",
+                                         (task_id, rel or path.name, type(exc).__name__, str(exc)[:1000], time.time()))
+                        # Keep a bounded diagnostic history so repeated bad archives cannot grow the DB forever.
+                        error_db.execute("DELETE FROM library_scan_errors WHERE id NOT IN (SELECT id FROM library_scan_errors ORDER BY id DESC LIMIT 5000)")
+                except sqlite3.Error as db_exc:
+                    _record_log("ERROR", "library", "scan.error_persist_failed", f"扫描错误记录保存失败：{db_exc}")
+                if rel and rel in old:
+                    items.append((rel, old[rel][0], old[rel][1], old[rel][2]))
             if _scan_state["processed"] % 10 == 0 or _scan_state["processed"] == _scan_state["total"]:
                 _persist_scan_task(_scan_state_snapshot())
         if not _scan_control_checkpoint():
             _finish_scan_cancelled()
             return
         items.sort(key=lambda row: natural_key(row[1].get("title", "")))
+        removed = set(old) - discovered
+        with _scan_state_lock:
+            _scan_state["removed"] = len(removed)
         with sqlite3.connect(str(settings.database_path), timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("DELETE FROM library_cache")
+            # Replace only the rows represented by the completed filesystem snapshot.
+            # Missing files are pruned; unreadable existing files retain their prior payload.
+            for rel in removed:
+                db.execute("DELETE FROM library_cache WHERE comic_path=?", (rel,))
             for rel, item, mtime, size in items:
                 db.execute("INSERT OR REPLACE INTO library_cache(comic_path,payload,file_mtime,file_size,updated_at) VALUES(?,?,?,?,?)",
                            (rel, json.dumps(item, ensure_ascii=False), mtime, size, now))
@@ -757,7 +799,7 @@ def _refresh_library_snapshot() -> None:
                 _scan_control.notify_all()
         _scan_lock.release()
 
-def _start_library_refresh() -> bool:
+def _start_library_refresh(scan_type: str = "full") -> bool:
     # Serialize the request-side check so two rapid clicks cannot queue two workers.
     with _scan_state_lock:
         if _scan_state.get("running"):
@@ -767,7 +809,8 @@ def _start_library_refresh() -> bool:
         _scan_lock.release()
         _scan_state["running"] = True
         _scan_state["status"] = "starting"
-    worker = threading.Thread(target=_refresh_library_snapshot, name="comicbox-library-refresh", daemon=True)
+        _scan_state["scan_type"] = scan_type
+    worker = threading.Thread(target=_refresh_library_snapshot, args=(scan_type,), name="comicbox-library-refresh", daemon=True)
     worker.start()
     return True
 
@@ -961,18 +1004,26 @@ def admin_scan_status():
     state = _scan_state_snapshot()
     with sqlite3.connect(str(settings.database_path), timeout=5) as db:
         indexed = db.execute("SELECT COUNT(*) FROM library_cache").fetchone()[0]
-        latest = db.execute("SELECT task_id,scan_type,status,started_at,finished_at,total,processed,success,failed,current_file,error,duration_seconds FROM library_scan_tasks ORDER BY started_at DESC LIMIT 1").fetchone()
+        latest = db.execute("SELECT task_id,scan_type,status,started_at,finished_at,total,processed,success,failed,current_file,error,duration_seconds,added,changed,unchanged,removed,errors FROM library_scan_tasks ORDER BY started_at DESC LIMIT 1").fetchone()
     if not state.get("task_id") and latest:
-        keys = ("task_id","scan_type","status","started_at","finished_at","total","processed","success","failed","current_file","error","duration_seconds")
+        keys = ("task_id","scan_type","status","started_at","finished_at","total","processed","success","failed","current_file","error","duration_seconds","added","changed","unchanged","removed","errors")
         state.update(dict(zip(keys, latest)))
         state["running"] = state.get("status") == "running"
         state["progress_percent"] = round(state["processed"] * 100 / state["total"], 1) if state["total"] else 0
     return {"ok": True, "task": state, "indexed_count": indexed}
 
 
+@app.get("/api/admin/scan/errors")
+def admin_scan_errors(limit: int = Query(default=100, ge=1, le=500)):
+    with sqlite3.connect(str(settings.database_path), timeout=5) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute("SELECT task_id,comic_path,error_type,message,created_at FROM library_scan_errors ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return {"ok": True, "items": [dict(row) for row in rows]}
+
+
 @app.post("/api/admin/scan/start")
-def admin_scan_start():
-    started = _start_library_refresh()
+def admin_scan_start(scan_type: str = Query(default="full", pattern="^(full|incremental)$")):
+    started = _start_library_refresh(scan_type)
     state = _scan_state_snapshot()
     if not started:
         return {"ok": False, "started": False, "message": "扫描任务正在运行", "task": state}

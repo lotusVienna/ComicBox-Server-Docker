@@ -130,3 +130,13 @@
 ## Phase 4.3.1 — Scan feedback spacing fix
 - Added explicit top spacing between scan task controls and the scan status/feedback message.
 - Kept the existing scan task layout, control behavior, and message states unchanged.
+
+## Phase 4.4 — Incremental indexing and scan error management
+
+- Added explicit full and incremental scan modes.
+- Incremental scans reuse cached metadata only when file mtime and size are unchanged.
+- Added added/changed/unchanged/removed/error counters with SQLite migration and persistence.
+- Added persistent per-file scan error records and an API for recent errors.
+- Preserve the last known-good index row when an existing archive becomes unreadable.
+- Reconcile missing paths only after a completed scan snapshot; source archives remain untouched.
+- Added Scan & Index UI controls and change/error summary.
