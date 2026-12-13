@@ -58,3 +58,8 @@ def test_admin_typography_and_directory_icon_alignment():
     assert "#admin-view .admin-nav button" in css
     assert "font-size:16px" in css
     assert "grid-template-columns:30px minmax(0,1fr) 18px" in css
+
+
+def test_directory_folder_name_font_is_at_least_16px():
+    css = (Path(__file__).parents[1] / "web" / "style.css").read_text(encoding="utf-8")
+    assert "#admin-view .admin-folder-open span:nth-child(2){font-size:16px" in css

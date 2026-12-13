@@ -1035,3 +1035,6 @@ body.modal-open{overflow:hidden}
 #admin-view .admin-gallery-actions button,
 #admin-view .admin-folder-stats,
 #admin-view .admin-table th{font-size:16px}
+
+/* Phase 5.4.1 — enforce readable directory names */
+#admin-view .admin-folder-open span:nth-child(2){font-size:16px;line-height:1.5}
