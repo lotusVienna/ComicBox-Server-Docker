@@ -1,19 +1,29 @@
-# ComicBox System Status – Phase 1
+# ComicBox System Status – Lightweight Container Monitoring
 
-The administration System Status page now reads live data from `GET /api/admin/system-status`.
+## Scope
+- Container only. No host agent, Docker socket, extra monitoring container, or host-wide metrics.
+- CPU usage is derived from cgroup CPU counters; the first sample may be unavailable.
+- Memory usage/limit is read from cgroup counters when supported.
+- Process count is read from numeric `/proc` entries.
+- Network RX/TX are cumulative bytes from non-loopback interfaces visible inside the container. These are container namespace counters, not per-application traffic.
+- Library and data storage report the filesystem containing each configured path, not the size of the directory contents. Results are cached for 60 seconds.
+- SQLite routine refresh reads file metadata and WAL/SHM sizes only. It does not run an integrity scan. Full `PRAGMA quick_check` is manual via `POST /api/admin/system-status/database-check`.
+- GTB health is checked server-side and cached for 60 seconds. The Service Token is never returned.
 
-## Data scope
-- Service uptime is the current ComicBox process uptime.
-- CPU and memory are container-scoped and read from available cgroup counters/limits. CPU may be unavailable on unsupported cgroup layouts and may be empty on the first sample.
-- Library and data storage values come from `shutil.disk_usage()` on the actual configured mount paths. These are filesystem capacity figures, not the size of the ComicBox library directory.
-- SQLite status uses a read-only `PRAGMA quick_check`; database size is the actual file size.
-- GTB is checked server-side using the encrypted saved credential. The Service Token is never returned by this endpoint.
-- Host-wide CPU/memory metrics are intentionally marked unavailable; no host metrics are fabricated from container values.
+## Refresh and resource policy
+- System Status page refresh: every 5 seconds, only while the page is active and the browser tab is visible.
+- CPU, memory, and network: sampled/read on the 5-second page cadence.
+- Storage: cached for 60 seconds.
+- GTB: checked at most once per 60 seconds.
+- SQLite metadata: cached for 10 seconds; full integrity check is manual only.
+- Monitoring history is not persisted; there is no monitoring database growth.
 
 ## API
-`GET /api/admin/system-status`
-
-Returns service, resources, storage, database, GTB, platform, and generation timestamp fields. Refresh is initiated when the System Status page is opened or when the user clicks “立即刷新”.
+- `GET /api/admin/system-status` – current container status and lightweight metrics.
+- `POST /api/admin/system-status/database-check` – manually run a read-only SQLite `quick_check`.
 
 ## Limitations
-Docker Engine details such as image digest and restart count are not queried because the current container has no Docker socket/API access. Host-wide metrics require a separately designed, least-privilege host metrics integration.
+- No Docker Engine metadata such as image digest or restart count because the container has no Docker API/socket access.
+- No host-wide CPU or memory metrics.
+- Network counters are cumulative interface counters and reset when the network namespace/container is recreated.
+- Storage capacity is filesystem capacity for the path. It must not be interpreted as the directory's own file size.

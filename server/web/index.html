@@ -150,8 +150,9 @@
         <div class="admin-card"><div class="admin-card-heading"><div><h2>服务运行状态</h2><p>ComicBox 容器实时状态与版本信息</p></div><button class="admin-action-button" id="system-status-refresh" type="button">立即刷新</button></div><div class="admin-system-grid" id="system-service-grid"><div><small>服务</small><b>正在读取…</b><em>等待服务器响应</em></div></div><p class="admin-muted" id="system-status-updated">尚未获取数据</p></div>
         <div class="admin-dashboard-grid">
           <article class="admin-card"><div class="admin-card-heading"><div><h2>容器资源</h2><p>仅显示当前 ComicBox 容器可读取的数据</p></div></div><div class="admin-system-grid" id="system-resource-grid"><div><small>CPU</small><b>读取中…</b><em>容器使用率</em></div></div><p class="admin-muted">宿主机整体资源未授权读取时不会用容器数据代替。</p></article>
+          <article class="admin-card"><div class="admin-card-heading"><div><h2>网络流量</h2><p>容器网络接口累计收发字节数</p></div></div><div class="admin-system-grid" id="system-network-grid"><div><small>接收 / 发送</small><b>读取中…</b></div></div></article>
           <article class="admin-card"><div class="admin-card-heading"><div><h2>存储空间</h2><p>按实际挂载文件系统统计，不是漫画目录大小</p></div></div><div id="system-storage-grid" class="admin-system-grid"><div><small>漫画库挂载</small><b>读取中…</b></div></div></article>
-          <article class="admin-card"><div class="admin-card-heading"><div><h2>SQLite 数据库</h2><p>数据库文件与只读完整性检查</p></div></div><div id="system-db-grid" class="admin-system-grid"><div><small>数据库</small><b>读取中…</b></div></div></article>
+          <article class="admin-card"><div class="admin-card-heading"><div><h2>SQLite 数据库</h2><p>常规刷新仅读取文件元数据；完整性检查仅手动执行</p></div><button class="admin-action-button" id="system-db-check" type="button">执行完整性检查</button></div><div id="system-db-grid" class="admin-system-grid"><div><small>数据库</small><b>读取中…</b></div></div></article>
           <article class="admin-card"><div class="admin-card-heading"><div><h2>GTB 依赖服务</h2><p>使用服务端加密保存的凭据进行健康检查</p></div></div><div id="system-gtb-grid" class="admin-system-grid"><div><small>GTB</small><b>读取中…</b></div></div></article>
         </div>
       </section>

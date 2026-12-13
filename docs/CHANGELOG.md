@@ -84,3 +84,12 @@
 - Added container-scoped CPU/memory reporting, actual filesystem capacity for the library and data mounts, SQLite quick-check, process uptime, runtime/version details, and GTB health check.
 - Explicitly labels metrics as container-scoped; host-wide metrics are reported unavailable rather than inferred.
 - Added automated coverage for healthy and missing storage/database states.
+
+
+## System Status – Lightweight Monitoring Update
+- Added container network RX/TX counters and process count.
+- Added 5-second automatic refresh while System Status is active and browser tab is visible.
+- Storage filesystem metrics are cached for 60 seconds; GTB health checks are cached for 60 seconds.
+- Routine SQLite status now reads file metadata and WAL/SHM sizes only; full integrity check is manual.
+- Monitoring history is not persisted; no monitoring-specific disk growth.
+- No Docker socket, host agent, or additional monitoring container.

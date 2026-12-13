@@ -1,4 +1,5 @@
 import zipfile
+import asyncio
 import sqlite3
 import time
 import json
@@ -39,6 +40,19 @@ app.add_middleware(
 
 
 _PROCESS_STARTED_AT = time.time()
+_STATUS_CACHE: dict[str, tuple[float, object]] = {}
+_STATUS_CACHE_LOCK = threading.Lock()
+
+def _cached_status_value(key: str, ttl: float, loader):
+    now = time.monotonic()
+    with _STATUS_CACHE_LOCK:
+        cached = _STATUS_CACHE.get(key)
+        if cached and now - cached[0] < ttl:
+            return cached[1]
+    value = loader()
+    with _STATUS_CACHE_LOCK:
+        _STATUS_CACHE[key] = (time.monotonic(), value)
+    return value
 
 def _read_text(path: str) -> str | None:
     try:
@@ -86,15 +100,59 @@ def _disk_info(path: Path) -> dict:
                 "free_bytes": None, "used_percent": None, "error": type(exc).__name__}
 
 def _database_health() -> dict:
+    """Cheap metadata only. Full SQLite integrity checks are explicit/manual."""
     path = settings.database_path
-    result = {"path": str(path), "exists": path.is_file(), "size_bytes": None, "status": "missing"}
+    result = {"path": str(path), "exists": path.is_file(), "size_bytes": None,
+              "wal_size_bytes": None, "shm_size_bytes": None, "status": "missing",
+              "check_type": "file_metadata", "integrity_checked": False}
     try:
         if result["exists"]:
             result["size_bytes"] = path.stat().st_size
-            with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2) as conn:
-                result["status"] = "ok" if conn.execute("PRAGMA quick_check").fetchone()[0] == "ok" else "error"
+            for suffix, key in (("-wal", "wal_size_bytes"), ("-shm", "shm_size_bytes")):
+                sidecar = Path(str(path) + suffix)
+                result[key] = sidecar.stat().st_size if sidecar.exists() else 0
+            # Opening read-only and reading schema metadata checks basic accessibility,
+            # without running a full-table quick_check on every dashboard refresh.
+            with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1) as conn:
+                conn.execute("PRAGMA schema_version").fetchone()
+            result["status"] = "accessible"
     except (OSError, sqlite3.Error): result["status"] = "error"
     return result
+
+def _container_network_bytes() -> dict:
+    received = sent = 0
+    interfaces = 0
+    try:
+        lines = Path("/proc/net/dev").read_text().splitlines()[2:]
+        for line in lines:
+            if ":" not in line: continue
+            name, values = line.split(":", 1)
+            if name.strip() == "lo": continue
+            fields = values.split()
+            if len(fields) >= 9:
+                received += int(fields[0]); sent += int(fields[8]); interfaces += 1
+    except (OSError, ValueError):
+        return {"available": False, "rx_bytes": None, "tx_bytes": None, "interfaces": 0}
+    return {"available": interfaces > 0, "rx_bytes": received, "tx_bytes": sent, "interfaces": interfaces}
+
+def _process_count() -> int | None:
+    try:
+        return sum(1 for item in Path("/proc").iterdir() if item.name.isdigit())
+    except OSError:
+        return None
+
+def _database_integrity_check() -> dict:
+    path = settings.database_path
+    if not path.is_file(): return {"status": "missing", "checked_at": time.time()}
+    started = time.monotonic()
+    try:
+        with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5) as conn:
+            result = conn.execute("PRAGMA quick_check").fetchone()[0]
+        return {"status": "ok" if result == "ok" else "error", "detail": result,
+                "duration_ms": round((time.monotonic()-started)*1000, 1), "checked_at": time.time()}
+    except (OSError, sqlite3.Error) as exc:
+        return {"status": "error", "detail": type(exc).__name__,
+                "duration_ms": round((time.monotonic()-started)*1000, 1), "checked_at": time.time()}
 
 
 def _record_log(level: str, category: str, event: str, message: str, source: str = "comicbox") -> None:
@@ -547,39 +605,54 @@ async def admin_system_status():
             try: mem_current = int(raw); break
             except ValueError: pass
     cpu = _cpu_usage_percent()
-    library_disk = _disk_info(settings.library_root)
-    data_disk = _disk_info(settings.database_path.parent)
-    db = _database_health()
+    library_disk = _cached_status_value("disk:library:" + str(settings.library_root), 60, lambda: _disk_info(settings.library_root))
+    data_disk = _cached_status_value("disk:data:" + str(settings.database_path.parent), 60, lambda: _disk_info(settings.database_path.parent))
+    db = _cached_status_value("database:metadata:" + str(settings.database_path), 10, _database_health)
+    gtb = await asyncio.to_thread(_cached_status_value, "gtb:health", 60, _check_gtb_health)
+    network = _cached_status_value("network:container", 5, _container_network_bytes)
+    return {
+        "generated_at": time.time(),
+        "service": {"name": "ComicBox Server", "status": "running", "host": socket.gethostname(),
+                    "listen": f"{settings.host}:{settings.port}", "version": app.version,
+                    "uptime_seconds": round(time.time()-_PROCESS_STARTED_AT), "runtime": "Docker container",
+                    "process_count": _process_count()},
+        "resources": {"scope": "container", "cpu_percent": cpu, "cpu_sample_interval_seconds": 5,
+                      "memory_current_bytes": mem_current, "memory_limit_bytes": mem_total,
+                      "memory_percent": round(mem_current/mem_total*100,1) if mem_current is not None and mem_total else None,
+                      "host_metrics_available": False},
+        "network": network,
+        "storage": {"library": library_disk, "data": data_disk, "sample_interval_seconds": 60},
+        "database": db, "gtb": gtb,
+        "platform": {"system": platform.system(), "release": platform.release(), "python": platform.python_version()},
+        "sampling": {"page_refresh_seconds": 5, "cpu_memory_seconds": 5,
+                     "network_seconds": 5, "storage_seconds": 60, "gtb_seconds": 60,
+                     "history_persisted": False}
+    }
+
+def _check_gtb_health() -> dict:
     gtb = {"configured": False, "status": "unpaired", "latency_ms": None, "version": None}
     try:
         connection = security.get_gtb_connection()
         if connection:
             gtb["configured"] = True
             started = time.monotonic()
-            async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
-                response = await client.get(connection["base_url"] + "/api/v1/health",
+            with httpx.Client(timeout=httpx.Timeout(4.0, connect=2.0)) as client:
+                response = client.get(connection["base_url"] + "/api/v1/health",
                     headers={"X-GTB-Service-Token": connection["token"]})
             gtb["latency_ms"] = round((time.monotonic()-started)*1000, 1)
             if response.status_code == 200:
-                gtb.update(status="connected", version=response.json().get("api_version", "unknown"))
+                try: payload = response.json()
+                except ValueError: payload = {}
+                gtb.update(status="connected", version=payload.get("api_version") or "未提供")
             else: gtb["status"] = "error"
     except Exception:
         if gtb["configured"]: gtb["status"] = "unavailable"
-    try:
-        app_host = socket.gethostname()
-    except OSError: app_host = "unknown"
-    return {
-        "generated_at": time.time(),
-        "service": {"name": "ComicBox Server", "status": "running", "host": app_host,
-                    "listen": f"{settings.host}:{settings.port}", "version": app.version,
-                    "uptime_seconds": round(time.time()-_PROCESS_STARTED_AT), "runtime": "Docker container"},
-        "resources": {"scope": "container", "cpu_percent": cpu, "memory_current_bytes": mem_current,
-                      "memory_limit_bytes": mem_total, "memory_percent": round(mem_current/mem_total*100,1) if mem_current is not None and mem_total else None,
-                      "host_metrics_available": False},
-        "storage": {"library": library_disk, "data": data_disk},
-        "database": db, "gtb": gtb,
-        "platform": {"system": platform.system(), "release": platform.release(), "python": platform.python_version()}
-    }
+    return gtb
+
+@app.post("/api/admin/system-status/database-check")
+def admin_system_status_database_check():
+    result = _database_integrity_check()
+    return result
 
 @app.get("/api/admin/settings")
 def admin_settings():

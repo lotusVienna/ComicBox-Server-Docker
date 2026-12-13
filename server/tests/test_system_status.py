@@ -24,7 +24,9 @@ def test_system_status_reports_real_mounts_and_database(tmp_path, monkeypatch):
     assert result["resources"]["cpu_percent"] == 12.5
     assert result["storage"]["library"]["available"] is True
     assert result["storage"]["library"]["total_bytes"] > 0
-    assert result["database"]["status"] == "ok"
+    assert result["database"]["status"] == "accessible"
+    assert result["database"]["integrity_checked"] is False
+    assert result["database"]["check_type"] == "file_metadata"
     assert result["database"]["size_bytes"] > 0
     assert result["gtb"]["status"] == "unpaired"
     assert result["resources"]["host_metrics_available"] is False
@@ -37,3 +39,24 @@ def test_system_status_handles_missing_library_and_database(tmp_path, monkeypatc
     result = asyncio.run(main.admin_system_status())
     assert result["storage"]["library"]["available"] is False
     assert result["database"]["status"] == "missing"
+
+
+def test_status_cache_reuses_value_until_ttl(monkeypatch):
+    calls = {"count": 0}
+    def loader():
+        calls["count"] += 1
+        return {"value": calls["count"]}
+    key = "test-cache-status"
+    main._STATUS_CACHE.pop(key, None)
+    first = main._cached_status_value(key, 60, loader)
+    second = main._cached_status_value(key, 60, loader)
+    assert first == second == {"value": 1}
+    assert calls["count"] == 1
+    main._STATUS_CACHE.pop(key, None)
+
+
+def test_network_stats_are_container_scoped():
+    result = main._container_network_bytes()
+    assert "available" in result
+    assert "rx_bytes" in result and "tx_bytes" in result
+    assert result["rx_bytes"] is None or result["rx_bytes"] >= 0
