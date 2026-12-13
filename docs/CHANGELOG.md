@@ -78,3 +78,9 @@
 - Added log filtering, severity counters, pagination, 15-second refresh and CSV export.
 - Added 90-day cleanup and bounded log retention.
 - Added service, library scan, GTB and server-error event records.
+
+## System Status Monitoring – Phase 1
+- Replaced the static System Status cards with a live `/api/admin/system-status` endpoint.
+- Added container-scoped CPU/memory reporting, actual filesystem capacity for the library and data mounts, SQLite quick-check, process uptime, runtime/version details, and GTB health check.
+- Explicitly labels metrics as container-scoped; host-wide metrics are reported unavailable rather than inferred.
+- Added automated coverage for healthy and missing storage/database states.

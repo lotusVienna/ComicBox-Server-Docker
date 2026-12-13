@@ -7,6 +7,9 @@ import shutil
 import hashlib
 import threading
 import httpx
+import platform
+import socket
+import datetime
 from pydantic import BaseModel, Field
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
@@ -33,6 +36,65 @@ app.add_middleware(
 )
 
 
+
+
+_PROCESS_STARTED_AT = time.time()
+
+def _read_text(path: str) -> str | None:
+    try:
+        return Path(path).read_text().strip()
+    except (OSError, UnicodeError):
+        return None
+
+def _cgroup_memory_limit() -> int | None:
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        raw = _read_text(path)
+        if raw and raw != "max":
+            try:
+                value = int(raw)
+                if value < (1 << 60): return value
+            except ValueError: pass
+    return None
+
+def _cpu_usage_percent() -> float | None:
+    # Container CPU usage from cgroup v2/v1 counters; unavailable is explicit.
+    try:
+        raw = _read_text("/sys/fs/cgroup/cpu.stat")
+        if raw:
+            values = dict(line.split() for line in raw.splitlines() if len(line.split()) == 2)
+            usage = int(values["usage_usec"])
+            now = time.monotonic()
+            previous = getattr(_cpu_usage_percent, "previous", None)
+            _cpu_usage_percent.previous = (usage, now)
+            if previous:
+                delta_time = max(now - previous[1], 0.001)
+                quota = _read_text("/sys/fs/cgroup/cpu.max") or "max 100000"
+                q, period = quota.split()[:2]
+                cores = (float(q) / float(period)) if q != "max" else (os.cpu_count() or 1)
+                return round(max(0.0, min(100.0, (usage-previous[0]) / 1_000_000 / delta_time / max(cores, .01) * 100)), 1)
+    except (OSError, ValueError, KeyError, ZeroDivisionError): pass
+    return None
+
+def _disk_info(path: Path) -> dict:
+    try:
+        usage = shutil.disk_usage(path)
+        return {"path": str(path), "available": path.exists(), "total_bytes": usage.total,
+                "used_bytes": usage.used, "free_bytes": usage.free,
+                "used_percent": round(usage.used / usage.total * 100, 1) if usage.total else 0, "error": None}
+    except OSError as exc:
+        return {"path": str(path), "available": False, "total_bytes": None, "used_bytes": None,
+                "free_bytes": None, "used_percent": None, "error": type(exc).__name__}
+
+def _database_health() -> dict:
+    path = settings.database_path
+    result = {"path": str(path), "exists": path.is_file(), "size_bytes": None, "status": "missing"}
+    try:
+        if result["exists"]:
+            result["size_bytes"] = path.stat().st_size
+            with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2) as conn:
+                result["status"] = "ok" if conn.execute("PRAGMA quick_check").fetchone()[0] == "ok" else "error"
+    except (OSError, sqlite3.Error): result["status"] = "error"
+    return result
 
 
 def _record_log(level: str, category: str, event: str, message: str, source: str = "comicbox") -> None:
@@ -473,6 +535,51 @@ def _startup_library_cache() -> None:
                 f"ComicBox Server 已启动，监听端口 {settings.port}")
     # Cached content is already available to /api/library before this scan ends.
     _start_library_refresh()
+
+
+@app.get("/api/admin/system-status")
+async def admin_system_status():
+    mem_total = _cgroup_memory_limit()
+    mem_current = None
+    for memory_path in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+        raw = _read_text(memory_path)
+        if raw:
+            try: mem_current = int(raw); break
+            except ValueError: pass
+    cpu = _cpu_usage_percent()
+    library_disk = _disk_info(settings.library_root)
+    data_disk = _disk_info(settings.database_path.parent)
+    db = _database_health()
+    gtb = {"configured": False, "status": "unpaired", "latency_ms": None, "version": None}
+    try:
+        connection = security.get_gtb_connection()
+        if connection:
+            gtb["configured"] = True
+            started = time.monotonic()
+            async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
+                response = await client.get(connection["base_url"] + "/api/v1/health",
+                    headers={"X-GTB-Service-Token": connection["token"]})
+            gtb["latency_ms"] = round((time.monotonic()-started)*1000, 1)
+            if response.status_code == 200:
+                gtb.update(status="connected", version=response.json().get("api_version", "unknown"))
+            else: gtb["status"] = "error"
+    except Exception:
+        if gtb["configured"]: gtb["status"] = "unavailable"
+    try:
+        app_host = socket.gethostname()
+    except OSError: app_host = "unknown"
+    return {
+        "generated_at": time.time(),
+        "service": {"name": "ComicBox Server", "status": "running", "host": app_host,
+                    "listen": f"{settings.host}:{settings.port}", "version": app.version,
+                    "uptime_seconds": round(time.time()-_PROCESS_STARTED_AT), "runtime": "Docker container"},
+        "resources": {"scope": "container", "cpu_percent": cpu, "memory_current_bytes": mem_current,
+                      "memory_limit_bytes": mem_total, "memory_percent": round(mem_current/mem_total*100,1) if mem_current is not None and mem_total else None,
+                      "host_metrics_available": False},
+        "storage": {"library": library_disk, "data": data_disk},
+        "database": db, "gtb": gtb,
+        "platform": {"system": platform.system(), "release": platform.release(), "python": platform.python_version()}
+    }
 
 @app.get("/api/admin/settings")
 def admin_settings():

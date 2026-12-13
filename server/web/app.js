@@ -400,7 +400,7 @@ $("gallery-clear-done").onclick=async()=>{
 };
 // Admin UI preview: page navigation only; all displayed values are mock data.
 const adminTitles={dashboard:["仪表盘","漫画库与服务运行情况总览"],library:["漫画库管理","漫画资源位置与格式概览"],folders:["目录管理","查看漫画库目录结构"],scan:["扫描与索引","扫描任务与索引状态"],database:["数据库管理","数据库连接与存储信息"],system:["系统状态","服务运行环境与资源信息"],logs:["系统日志","查看服务事件与运行日志"],settings:["系统设置","ComicBox 基础配置" ]};
-function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
+function showAdminPage(name){const page=adminTitles[name]?name:"dashboard";document.querySelectorAll("[data-admin-page]").forEach(b=>b.classList.toggle("active",b.dataset.adminPage===page));document.querySelectorAll("[data-admin-panel]").forEach(x=>x.classList.toggle("active",x.dataset.adminPanel===page));$("admin-page-title").textContent=adminTitles[page][0];$("admin-page-description").textContent=adminTitles[page][1];if(page==="settings")loadAdminSettings();if(page==="system")loadAdminSystemStatus();if(page==="library")loadAdminLibrary();if(page==="logs"){loadAdminLogs();startAdminLogsRefresh();}else stopAdminLogsRefresh();}
 
 let adminLogsPage=1, adminLogsPages=1, adminLogsTimer=null, adminLogsDebounce=null, adminLogsLoading=false;
 function isAdminLogsActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="logs"].active')&&document.visibilityState==="visible";}
@@ -470,6 +470,24 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 function openAdmin(){["library-view","detail-view","reader-view","admin-view"].forEach(id=>$(id).hidden=id!=="admin-view");document.body.classList.remove("library-active","reader-active");document.body.classList.add("admin-active");window.scrollTo(0,0);showAdminPage("dashboard");}
 function closeAdmin(){stopAdminLogsRefresh();document.body.classList.remove("admin-active");show("library-view");}
 $("admin-open").onclick=openAdmin;$("admin-nav").onclick=e=>{const b=e.target.closest("button[data-admin-page]");if(b)showAdminPage(b.dataset.adminPage)};document.querySelectorAll("[data-admin-jump]").forEach(b=>b.onclick=()=>showAdminPage(b.dataset.adminJump));
+
+
+function fmtDuration(seconds){const s=Math.max(0,Number(seconds)||0),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return `${d?d+"天 ":""}${h}小时 ${m}分钟`;}
+function fmtGB(bytes){return bytes==null?"不可用":`${(Number(bytes)/1073741824).toFixed(2)} GB`;}
+function statusCard(label,value,detail=""){return `<div><small>${label}</small><b>${value}</b><em>${detail}</em></div>`;}
+async function loadAdminSystemStatus(){
+ const refresh=$("system-status-refresh");if(refresh)refresh.disabled=true;
+ try{const r=await api("/api/admin/system-status");const d=await r.json();
+ const service=d.service||{};$("system-service-grid").innerHTML=[statusCard("服务状态",service.status==="running"?"运行正常":"异常",service.name),statusCard("运行时间",fmtDuration(service.uptime_seconds),"当前进程启动后"),statusCard("监听地址",service.listen,"容器内部监听"),statusCard("版本",service.version,"应用版本"),statusCard("运行环境",service.runtime,service.host)].join("");
+ const x=d.resources||{};$("system-resource-grid").innerHTML=[statusCard("CPU 使用率",x.cpu_percent==null?"暂不可用":`${x.cpu_percent}%`,"容器 CPU 采样值；首次读取可能暂无数据"),statusCard("内存使用",fmtGB(x.memory_current_bytes),x.memory_limit_bytes?`限制 ${fmtGB(x.memory_limit_bytes)}`:"未检测到容器内存限制"),statusCard("内存占用率",x.memory_percent==null?"暂不可用":`${x.memory_percent}%`,"相对于容器内存限制"),statusCard("宿主机资源","未授权读取","不会用容器指标冒充宿主机")].join("");
+ const disk=(name,v)=>statusCard(name,v.available?`${fmtGB(v.used_bytes)} / ${fmtGB(v.total_bytes)}`:"不可用",v.available?`已用 ${v.used_percent}% · 可用 ${fmtGB(v.free_bytes)} · ${v.path}`:`${v.path} · ${v.error||"目录不可用"}`);
+ $("system-storage-grid").innerHTML=[disk("漫画库文件系统",d.storage.library),disk("数据目录文件系统",d.storage.data)].join("");
+ const db=d.database||{};$("system-db-grid").innerHTML=[statusCard("检查结果",db.status==="ok"?"正常":db.status==="missing"?"尚未创建":"异常",db.exists?"SQLite quick_check":"数据库文件不存在"),statusCard("数据库大小",fmtGB(db.size_bytes),db.path)].join("");
+ const g=d.gtb||{};$("system-gtb-grid").innerHTML=[statusCard("连接状态",({connected:"已连接",unpaired:"未配对",unavailable:"无法连接",error:"服务异常"})[g.status]||g.status,g.configured?`响应时间 ${g.latency_ms??"—"} ms` :"尚未配置 GTB"),statusCard("GTB API 版本",g.version||"—","仅显示健康检查返回信息")].join("");
+ $("system-status-updated").textContent=`数据更新时间：${new Date(d.generated_at*1000).toLocaleString()} · 数据范围：ComicBox 容器`;
+ }catch(err){$("system-status-updated").textContent=`读取系统状态失败：${err.message||err}`;}finally{if(refresh)refresh.disabled=false;}
+}
+$("system-status-refresh")?.addEventListener("click",loadAdminSystemStatus);
 
 async function loadAdminSettings(){
  const message=$("admin-settings-message");message.textContent="正在读取服务器配置…";message.className="admin-settings-message";
