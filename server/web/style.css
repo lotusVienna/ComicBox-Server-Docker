@@ -945,3 +945,17 @@ body.modal-open{overflow:hidden}
 .database-restore-result{margin-top:16px;padding:16px;border:1px solid rgba(72,187,120,.35);border-radius:10px;background:rgba(72,187,120,.06);}
 .database-restore-result h3{margin:0 0 12px;color:#75d69a;font-size:15px;}
 .database-restore-result p{margin:10px 0 0;color:var(--text-secondary,#aab0c0);font-size:12px;}
+
+
+/* Phase 4.2 UI polish: consistent scan controls and custom database file picker. */
+#admin-view .scan-action-tools{margin-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#admin-view .scan-action-tools .admin-action-button{min-width:132px;height:38px;min-height:38px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;font-size:13px;line-height:1}
+#admin-view #scan-message{margin-top:12px;margin-bottom:0}
+#admin-view .database-file-setting{align-items:center}
+#admin-view .database-file-picker{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+#admin-view #database-restore-file{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#admin-view .database-file-button{height:38px;min-height:38px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px}
+#admin-view .database-file-button:hover{background:#493d6d;border-color:#8874c4}
+#admin-view #database-restore-file:focus-visible+.database-file-button{outline:2px solid #a997ef;outline-offset:3px}
+#admin-view .database-file-name{max-width:min(36vw,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aab2c1;font-size:12px}
+@media(max-width:700px){#admin-view .scan-action-tools{align-items:stretch;flex-direction:row}#admin-view .scan-action-tools .admin-action-button{flex:1;min-width:0}#admin-view .database-file-picker{width:100%;justify-content:flex-start;flex-wrap:wrap}#admin-view .database-file-name{max-width:100%}}

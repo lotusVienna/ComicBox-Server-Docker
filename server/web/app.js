@@ -424,6 +424,7 @@ async function loadAdminScanStatus(){if(adminScanLoading)return;adminScanLoading
 $("scan-start-full")?.addEventListener("click",async()=>{const b=$("scan-start-full");b.disabled=true;try{const r=await api("/api/admin/scan/start",{method:"POST"}),d=await r.json();$("scan-message").textContent=d.message||"扫描请求已提交";await loadAdminScanStatus();}catch(e){$("scan-message").textContent="启动扫描失败："+(e.message||e);b.disabled=false;}});
 $("scan-refresh")?.addEventListener("click",loadAdminScanStatus);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&isAdminScanActive()){loadAdminScanStatus();startAdminScanRefresh();}else stopAdminScanRefresh();});
+$("database-restore-file")?.addEventListener("change",()=>{const f=$("database-restore-file").files?.[0];$("database-restore-filename").textContent=f?f.name:"未选择任何文件";$("database-restore-filename").title=f?f.name:"";});
 
 let adminLogsPage=1, adminLogsPages=1, adminLogsTimer=null, adminLogsDebounce=null, adminLogsLoading=false;
 function isAdminLogsActive(){return !$("admin-view").hidden&&document.querySelector('[data-admin-panel="logs"].active')&&document.visibilityState==="visible";}
