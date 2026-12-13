@@ -455,3 +455,37 @@ def test_admin_directories_returns_real_directories_and_direct_comic_counts(tmp_
 
     forbidden = TestClient(app).get("/api/admin/directories", params={"path": str(outside)})
     assert forbidden.status_code == 400
+
+
+def test_directory_search_sort_storage_and_index_status(tmp_path, monkeypatch):
+    from app.main import _ensure_library_tables
+    from app import main
+    (tmp_path / "large").mkdir()
+    (tmp_path / "small").mkdir()
+    (tmp_path / "large" / "one.cbz").write_bytes(b"x" * 100)
+    (tmp_path / "large" / "two.cbx").write_bytes(b"x" * 200)
+    (tmp_path / "small" / "three.cbz").write_bytes(b"x" * 10)
+    db_path = tmp_path / "directory-test.sqlite3"
+    monkeypatch.setattr(main.settings, "library_root", tmp_path)
+    monkeypatch.setattr(main.settings, "database_path", db_path)
+    monkeypatch.setattr(main, "_CONFIGURED_LIBRARY_MOUNT_ROOT", tmp_path)
+    _ensure_library_tables(db_path)
+    import sqlite3, time
+    with sqlite3.connect(db_path) as db:
+        db.execute(
+            "INSERT INTO library_cache(comic_path,payload,file_mtime,file_size,updated_at) VALUES(?,?,?,?,?)",
+            ("large/one.cbz", "{}", 0, 100, time.time())
+        )
+    response = TestClient(app).get("/api/admin/directories")
+    assert response.status_code == 200
+    data = response.json()
+    large = next(item for item in data["directories"] if item["name"] == "large")
+    small = next(item for item in data["directories"] if item["name"] == "small")
+    assert large["recursive_comic_count"] == 2
+    assert large["indexed_comic_count"] == 1
+    assert large["unindexed_comic_count"] == 1
+    assert large["index_status"] == "partial"
+    assert small["indexed_comic_count"] == 0
+    assert small["index_status"] == "not_indexed"
+    assert data["storage"]["container_access"] == "available"
+    assert data["storage"]["remote_nas_health"] == "unknown"

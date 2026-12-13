@@ -585,7 +585,31 @@ $("admin-test-api").onclick=async()=>{const out=$("setting-api-result");out.text
 $("admin-test-library").onclick=async()=>{const out=$("setting-library-result");out.textContent="检测中…";try{const cfg=await(await api("/api/admin/settings")).json();out.textContent=cfg.library_available?`目录可访问：${cfg.library_root}`:`目录不可访问：${cfg.library_root}`;}catch(err){out.textContent=`检测失败：${err.message||err}`;}};
 $("admin-test-db").onclick=async()=>{const out=$("setting-db-result");out.textContent="检测中…";try{const cfg=await(await api("/api/admin/settings")).json();out.textContent=cfg.database_exists?`数据库文件存在 · ${formatBytes(cfg.database_size)}`:"数据库文件尚未创建";}catch(err){out.textContent=`检测失败：${err.message||err}`;}};
 
-let adminFoldersPath="";
+let adminFoldersPath="",adminFolderItems=[];
+function renderAdminFolderRows(){
+ const list=$("admin-folders-list"),query=($("admin-folders-search")?.value||"").trim().toLocaleLowerCase();
+ const sort=$("admin-folders-sort")?.value||"name";
+ let items=adminFolderItems.filter(item=>item.name.toLocaleLowerCase().includes(query));
+ items.sort((a,b)=>{
+  if(sort==="comic_desc")return b.recursive_comic_count-a.recursive_comic_count;
+  if(sort==="comic_asc")return a.recursive_comic_count-b.recursive_comic_count;
+  if(sort==="size_desc")return b.archive_bytes-a.archive_bytes;
+  if(sort==="size_asc")return a.archive_bytes-b.archive_bytes;
+  if(sort==="index_desc")return b.indexed_comic_count-a.indexed_comic_count;
+  return a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"});
+ });
+ list.replaceChildren();
+ if(!items.length){const empty=document.createElement("p");empty.className="admin-muted";empty.textContent=query?"没有匹配的目录。":"此目录下没有可访问的子目录。";list.append(empty);return;}
+ for(const item of items){
+  const row=document.createElement("div");row.className="admin-folder-row";
+  const open=document.createElement("button");open.type="button";open.className="admin-folder-open";
+  open.innerHTML='<span aria-hidden="true">📁</span><span></span><span aria-hidden="true">›</span>';open.children[1].textContent=item.name;open.onclick=()=>loadAdminDirectories(item.path);
+  const stats=document.createElement("span");stats.className="admin-folder-stats";
+  const state=item.index_status==="indexed"?"已索引":item.index_status==="partial"?"部分索引":"未索引";
+  stats.textContent=`${item.recursive_comic_count} 部漫画 · ${formatBytes(item.archive_bytes||0)} · ${item.recursive_directory_count} 个子目录 · ${state} ${item.indexed_comic_count||0}/${item.recursive_comic_count}`;
+  row.append(open,stats);list.append(row);
+ }
+}
 async function loadAdminDirectories(path=""){
  const list=$("admin-folders-list"),message=$("admin-folders-message");
  if(!list)return;
@@ -597,21 +621,24 @@ async function loadAdminDirectories(path=""){
   adminFoldersPath=data.current;
   $("admin-folders-current").textContent=data.current;
   $("admin-folders-root").textContent="活动漫画库根目录："+data.active_root;
-  $("admin-folders-summary").innerHTML=[["当前目录",data.current],["递归漫画",Number(data.recursive_comic_count||0)],["目录容量",formatBytes(data.archive_bytes||0)],["下级目录",Number(data.directory_count||0)],["存储状态",data.storage?.status==="available"?"可访问":"不可访问"]].map(([label,value])=>`<div><small>${String(label)}</small><b>${String(value)}</b></div>`).join("");
+  const storage=data.storage||{},indexLabel=data.index_status==="indexed"?"已全部索引":data.index_status==="partial"?"部分索引":"尚未建立索引";
+  $("admin-folders-summary").innerHTML=[
+   ["当前目录",data.current],["递归漫画",Number(data.recursive_comic_count||0)],
+   ["目录容量",formatBytes(data.archive_bytes||0)],["下级目录",Number(data.directory_count||0)],
+   ["存储状态",storage.status==="available"?"容器内可访问":"不可访问"],
+   ["索引状态",`${indexLabel} · ${data.indexed_comic_count||0}/${data.recursive_comic_count||0}`]
+  ].map(([label,value])=>`<div><small>${String(label)}</small><b>${String(value)}</b></div>`).join("");
   $("admin-folders-up").disabled=!data.parent;
   $("admin-folders-up").onclick=()=>{if(data.parent)loadAdminDirectories(data.parent)};
   $("admin-folders-root-button").onclick=()=>loadAdminDirectories(data.mount_root);
-  list.replaceChildren();
-  if(!data.directories.length){const empty=document.createElement("p");empty.className="admin-muted";empty.textContent="此目录下没有可访问的子目录。";list.append(empty);}
-  for(const item of data.directories){
-   const row=document.createElement("div");row.className="admin-folder-row";
-   const open=document.createElement("button");open.type="button";open.className="admin-folder-open";open.innerHTML='<span aria-hidden="true">📁</span><span></span><span aria-hidden="true">›</span>';open.children[1].textContent=item.name;open.onclick=()=>loadAdminDirectories(item.path);
-   const stats=document.createElement("span");stats.className="admin-muted";stats.textContent=`${item.recursive_comic_count} 部漫画 · ${formatBytes(item.archive_bytes||0)} · ${item.recursive_directory_count} 个子目录${item.stats_truncated?" · 统计达到安全上限":""}`;
-   row.append(open,stats);list.append(row);
-  }
-  const storage=data.storage||{};const warning=data.stats_truncated||data.stats_errors>0;message.textContent=`目录读取成功 · 存储${storage.status==="available"?"可访问":"不可访问"} · 挂载点：${storage.mountpoint||"容器目录/未识别"} · 漫画容量统计为 CBZ/CBX 文件大小${warning?" · 部分统计达到安全上限或遇到不可读项目":""}。${storage.note||""}`;message.className=`admin-settings-message ${warning?"":"success"}`;
+  adminFolderItems=data.directories||[];renderAdminFolderRows();
+  const warning=data.stats_truncated||data.stats_errors>0;
+  message.textContent=`目录读取成功 · 容器内访问：${storage.status==="available"?"正常":"异常"} · NAS 远端健康：${storage.remote_nas_health==="unknown"?"未检测":"未知"} · 挂载点：${storage.mountpoint||"未识别"} · 索引：${data.indexed_comic_count||0}/${data.recursive_comic_count||0}。${storage.note||""}${warning?" · 部分统计达到安全上限或遇到不可读项目":""}`;
+  message.className=`admin-settings-message ${warning?"":"success"}`;
  }catch(error){list.textContent="目录读取失败："+(error.message||error);message.textContent="请检查 NAS 挂载状态和容器目录权限。";message.className="admin-settings-message error";}
 }
+$("admin-folders-search")?.addEventListener("input",renderAdminFolderRows);
+$("admin-folders-sort")?.addEventListener("change",renderAdminFolderRows);
 $("admin-folders-refresh")?.addEventListener("click",()=>loadAdminDirectories(adminFoldersPath));
 
 let adminPickerCurrent="",adminPickerSelected="",adminPickerTarget="settings";

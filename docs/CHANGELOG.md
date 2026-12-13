@@ -148,3 +148,9 @@
 - Added container-side storage availability and mount metadata reporting.
 - Recursive traversal does not follow symlinks, remains inside the configured mount boundary, and stops at 10,000 entries per traversal.
 - No scan is started and no comic files, index records, or active library-root settings are modified by browsing.
+
+
+## 2026-12-13 — Phase 5.3 Directory Management
+- Added directory search and sort controls.
+- Added per-directory index coverage derived from `library_cache`.
+- Clarified container accessibility versus unverified remote NAS health.

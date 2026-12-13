@@ -1224,8 +1224,38 @@ def admin_directories(path: str | None = Query(default=None, max_length=1024)):
     except OSError as exc:
         raise HTTPException(status_code=503, detail=f"无法读取目录；存储可能未挂载或权限不足：{exc}")
 
-    directories.sort(key=lambda item: item["name"].casefold())
+    # Match cached index records to this directory tree. comic_path is stored
+    # relative to the active library root; paths outside it are intentionally unindexed.
+    indexed_paths = []
+    try:
+        _ensure_library_tables(settings.database_path)
+        with sqlite3.connect(str(settings.database_path), timeout=10) as index_db:
+            indexed_paths = [row[0] for row in index_db.execute(
+                "SELECT comic_path FROM library_cache"
+            ).fetchall()]
+    except (sqlite3.Error, OSError):
+        indexed_paths = []
+
+    def indexed_count_for(directory: Path) -> int:
+        try:
+            rel = directory.resolve().relative_to(settings.library_root.resolve()).as_posix()
+        except (OSError, ValueError):
+            return 0
+        prefix = "" if rel == "." else rel.rstrip("/") + "/"
+        return sum(1 for item in indexed_paths if item == rel or item.startswith(prefix))
+
+    for item in directories:
+        indexed = indexed_count_for(Path(item["path"]))
+        item["indexed_comic_count"] = indexed
+        item["unindexed_comic_count"] = max(0, item["recursive_comic_count"] - indexed)
+        item["index_status"] = (
+            "indexed" if item["unindexed_comic_count"] == 0 and not item["stats_truncated"]
+            else "partial" if indexed else "not_indexed"
+        )
+
     recursive = _directory_recursive_stats(candidate, mount_root)
+    current_indexed = indexed_count_for(candidate)
+    current_unindexed = max(0, recursive["recursive_comic_count"] - current_indexed)
     mount = _mount_details(candidate)
     try:
         root_stat = candidate.stat()
@@ -1241,11 +1271,17 @@ def admin_directories(path: str | None = Query(default=None, max_length=1024)):
         "comic_count": comic_count, "direct_archive_bytes": direct_bytes,
         "directory_count": len(directories), "directories": directories,
         **recursive,
+        "indexed_comic_count": current_indexed,
+        "unindexed_comic_count": current_unindexed,
+        "index_status": ("indexed" if current_unindexed == 0 and not recursive["stats_truncated"]
+                         else "partial" if current_indexed else "not_indexed"),
         "storage": {"status": "available" if mount_available else "unavailable",
                     "mountpoint": mount.get("mountpoint"),
                     "filesystem": mount.get("filesystem"), "source": mount.get("source"),
                     "device_id": device_id,
-                    "note": "容器内目录可访问；仅凭容器视角不能保证远端 NAS 服务端健康。"},
+                    "container_access": "available" if mount_available else "unavailable",
+                    "remote_nas_health": "unknown",
+                    "note": "当前仅确认容器内目录可访问；未主动探测 NAS 远端服务健康状态。"},
     }
 
 
