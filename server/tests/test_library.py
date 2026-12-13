@@ -72,3 +72,97 @@ def test_library_adds_folder_category_and_modified_time(tmp_path):
     assert item["category_source"] == "folder"
     assert item["modified_at"] > 0
     assert item["last_page"] == 0
+
+
+def _write_cbx_with_index(path: Path, index: dict, *, extra_entries=()):
+    page = image_bytes()
+    manifest = {"format": "CBX", "schema_version": 1, "page_count": len(index.get("pages", [])),
+                "title": "CBX test", "custom_name": "CBX test"}
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("index.json", json.dumps(index))
+        archive.writestr("pages/000001.png", page)
+        for name, payload in extra_entries:
+            archive.writestr(name, payload)
+
+
+def test_cbx_rejects_unsupported_index_version(tmp_path):
+    archive = tmp_path / "unsupported-index.cbx"
+    _write_cbx_with_index(archive, {"index_version": 2, "pages": [{"number": 1, "path": "pages/000001.png"}]})
+    try:
+        inspect_archive(archive)
+    except ValueError as exc:
+        assert "CBX_INDEX_UNSUPPORTED" in str(exc)
+    else:
+        raise AssertionError("unsupported index version must be rejected")
+
+
+def test_cbx_rejects_non_contiguous_or_duplicate_page_numbers(tmp_path):
+    archive = tmp_path / "bad-numbering.cbx"
+    _write_cbx_with_index(archive, {"index_version": 1, "pages": [
+        {"number": 2, "path": "pages/000001.png"}
+    ]})
+    try:
+        inspect_archive(archive)
+    except ValueError as exc:
+        assert "page numbering" in str(exc)
+    else:
+        raise AssertionError("page numbering must start at 1")
+
+
+def test_cbx_rejects_duplicate_page_paths(tmp_path):
+    archive = tmp_path / "duplicate-page-path.cbx"
+    _write_cbx_with_index(archive, {"index_version": 1, "pages": [
+        {"number": 1, "path": "pages/000001.png"},
+        {"number": 2, "path": "pages/000001.png"}
+    ]})
+    try:
+        inspect_archive(archive)
+    except ValueError as exc:
+        assert "duplicate page path" in str(exc)
+    else:
+        raise AssertionError("duplicate page paths must be rejected")
+
+
+def test_cbx_rejects_noncanonical_or_traversal_page_paths(tmp_path):
+    for name in ("pages/../secret.png", "pages//000001.png", "pages\\000001.png", "/pages/000001.png"):
+        archive = tmp_path / "bad-path.cbx"
+        _write_cbx_with_index(archive, {"index_version": 1, "pages": [{"number": 1, "path": name}]})
+        try:
+            inspect_archive(archive)
+        except ValueError as exc:
+            assert "page path" in str(exc)
+        else:
+            raise AssertionError(f"unsafe page path accepted: {name}")
+
+
+def test_cbx_rejects_duplicate_zip_member_names(tmp_path):
+    archive = tmp_path / "duplicate-zip-entry.cbx"
+    page = image_bytes()
+    manifest = {"format": "CBX", "schema_version": 1, "page_count": 1, "title": "x"}
+    index = {"index_version": 1, "pages": [{"number": 1, "path": "pages/000001.png"}]}
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("manifest.json", json.dumps(manifest))
+        z.writestr("index.json", json.dumps(index))
+        z.writestr("pages/000001.png", page)
+        z.writestr("pages/000001.png", page)
+    try:
+        inspect_archive(archive)
+    except ValueError as exc:
+        assert "ZIP_DUPLICATE_ENTRY" in str(exc)
+    else:
+        raise AssertionError("duplicate ZIP member must be rejected")
+
+
+def test_cbx_archive_expansion_limit_is_enforced(tmp_path):
+    from app.library import _validate_archive
+    archive = tmp_path / "large-member.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("payload.bin", b"x" * 1024)
+    with zipfile.ZipFile(archive) as z:
+        try:
+            _validate_archive(z.infolist(), max_member_bytes=100, max_total_bytes=1000)
+        except ValueError as exc:
+            assert "ZIP_LIMIT_EXCEEDED" in str(exc)
+        else:
+            raise AssertionError("oversized member must be rejected")

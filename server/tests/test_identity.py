@@ -28,7 +28,7 @@ def _cbx(path: Path, comic_uuid: str):
         "title": "CBX",
         "comic_id": comic_uuid,
     }
-    index = {"pages": [{"number": 1, "path": "pages/1.png"}]}
+    index = {"index_version": 1, "pages": [{"number": 1, "path": "pages/1.png"}]}
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
         archive.writestr("index.json", json.dumps(index))

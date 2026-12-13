@@ -9,7 +9,7 @@ import threading
 import zipfile
 from pathlib import Path
 from typing import Any
-from .library import _cbx_info
+from .library import _cbx_info, _validate_archive
 
 EDITABLE_FIELDS = {
     "title", "series", "custom_name", "number", "summary", "writer", "source",
@@ -74,15 +74,12 @@ def update_cbx_manifest(path: Path, changes: dict[str, Any], backup_dir: Path, m
     original_stat = path.stat()
     try:
         with zipfile.ZipFile(path, "r") as src:
-            names=src.namelist()
-            if len(names) > max_entries:
-                raise ValueError("CBX 条目数量超过服务器限制，拒绝修改")
-            if len(names) != len(set(names)):
-                raise ValueError("CBX 包含重复文件条目，拒绝修改")
+            infos=src.infolist()
+            names=_validate_archive(infos, max_entries)
             if src.testzip() is not None:
                 raise ValueError("原始 CBX CRC 校验失败，拒绝修改")
             manifest=json.loads(src.read("manifest.json").decode("utf-8"))
-            _cbx_info(src, set(names))
+            _cbx_info(src, names)
             original_id=manifest.get("comic_id")
             original_page_count=manifest.get("page_count")
             manifest.update(changes)
@@ -104,7 +101,7 @@ def update_cbx_manifest(path: Path, changes: dict[str, Any], backup_dir: Path, m
             if check.testzip() is not None:
                 raise ValueError("修改后的 CBX CRC 校验失败")
             checked=json.loads(check.read("manifest.json").decode("utf-8"))
-            _cbx_info(check,set(check.namelist()))
+            _cbx_info(check,_validate_archive(check.infolist(), max_entries))
         if checked.get("comic_id") != original_id or checked.get("page_count") != original_page_count:
             raise ValueError("保护性检查失败：comic_id 或 page_count 发生变化")
         backup_dir.mkdir(parents=True,exist_ok=True)
@@ -129,7 +126,7 @@ def update_cbx_manifest(path: Path, changes: dict[str, Any], backup_dir: Path, m
             with zipfile.ZipFile(path,"r") as final:
                 if final.testzip() is not None: raise ValueError("替换后的 CBX CRC 校验失败")
                 final_manifest=json.loads(final.read("manifest.json").decode("utf-8"))
-                _cbx_info(final,set(final.namelist()))
+                _cbx_info(final,_validate_archive(final.infolist(), max_entries))
             if final_manifest.get("comic_id") != original_id:
                 raise ValueError("最终验证失败：comic_id 不一致")
         except Exception:

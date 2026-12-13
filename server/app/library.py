@@ -17,15 +17,23 @@ def natural_key(value: str):
             for part in re.split(r"(\d+)", value)]
 
 def _safe_member(name: str) -> bool:
+    if not isinstance(name, str) or not name or "\x00" in name or "\\" in name:
+        return False
     p = PurePosixPath(name)
-    return not p.is_absolute() and ".." not in p.parts and "\\" not in name
+    return (
+        not p.is_absolute()
+        and not name.startswith("/")
+        and ".." not in p.parts
+        and "." not in p.parts
+        and p.as_posix() == name
+    )
+
 
 def _archives(root: Path):
     if not root.exists():
         return
     for path in root.rglob("*"):
         if path.is_file() and path.suffix.lower() in ARCHIVE_EXTENSIONS:
-            # Avoid exposing hidden/system files and symlinks outside the library.
             if any(part.startswith(".") for part in path.relative_to(root).parts):
                 continue
             try:
@@ -34,33 +42,77 @@ def _archives(root: Path):
                 continue
             yield path
 
+
+def _validate_archive(infos: list[zipfile.ZipInfo], max_entries: int = 20000,
+                      max_member_bytes: int = 268435456,
+                      max_total_bytes: int = 2147483648) -> set[str]:
+    """Validate ZIP directory ambiguity and declared expansion limits."""
+    if len(infos) > max_entries:
+        raise ValueError("Archive contains too many entries")
+    names = [info.filename for info in infos]
+    if len(names) != len(set(names)):
+        raise ValueError("ZIP_DUPLICATE_ENTRY")
+    total_size = 0
+    for info in infos:
+        if info.file_size < 0 or info.compress_size < 0:
+            raise ValueError("Invalid ZIP member size")
+        if info.file_size > max_member_bytes:
+            raise ValueError("ZIP_LIMIT_EXCEEDED: member too large")
+        total_size += info.file_size
+        if total_size > max_total_bytes:
+            raise ValueError("ZIP_LIMIT_EXCEEDED: archive expansion too large")
+    return set(names)
+
+
 def _cbx_info(archive: zipfile.ZipFile, names: set[str]) -> tuple[dict, list[dict]]:
     if "manifest.json" not in names or "index.json" not in names:
         raise ValueError("Invalid CBX: metadata missing")
-    manifest = json.loads(archive.read("manifest.json"))
-    index = json.loads(archive.read("index.json"))
-    if manifest.get("format") != "CBX" or manifest.get("schema_version") != 1:
+    try:
+        manifest = json.loads(archive.read("manifest.json"))
+        index = json.loads(archive.read("index.json"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid CBX metadata JSON") from exc
+    if not isinstance(manifest, dict) or manifest.get("format") != "CBX" or manifest.get("schema_version") != 1:
         raise ValueError("Unsupported CBX schema")
+    if not isinstance(index, dict) or type(index.get("index_version")) is not int or index.get("index_version") != 1:
+        raise ValueError("CBX_INDEX_UNSUPPORTED")
     pages = index.get("pages")
     if not isinstance(pages, list) or not pages:
         raise ValueError("Invalid CBX page index")
-    safe_pages = []
-    for page in pages:
-        member = page.get("path") if isinstance(page, dict) else None
-        if not isinstance(member, str) or not member.startswith("pages/") or member not in names or not _safe_member(member):
-            raise ValueError("Invalid CBX page path")
-        safe_pages.append(page)
-    if int(manifest.get("page_count", -1)) != len(safe_pages):
+    page_count = manifest.get("page_count")
+    if type(page_count) is not int or page_count != len(pages):
         raise ValueError("CBX page count mismatch")
+
+    safe_pages = []
+    seen_numbers: set[int] = set()
+    seen_paths: set[str] = set()
+    for expected_number, page in enumerate(pages, start=1):
+        if not isinstance(page, dict):
+            raise ValueError("Invalid CBX page record")
+        number = page.get("number")
+        if type(number) is not int or number != expected_number or number in seen_numbers:
+            raise ValueError("Invalid CBX page numbering")
+        seen_numbers.add(number)
+
+        member = page.get("path")
+        if (not isinstance(member, str) or not member.startswith("pages/")
+                or not _safe_member(member) or member not in names
+                or member in {"manifest.json", "index.json", "cover.jpg"}):
+            raise ValueError("Invalid CBX page path")
+        if member in seen_paths:
+            raise ValueError("Invalid CBX duplicate page path")
+        seen_paths.add(member)
+        safe_pages.append(page)
     return manifest, safe_pages
 
 def inspect_archive(path: Path, max_entries: int = 20000, database_path: Path | None = None) -> dict[str, Any]:
     with zipfile.ZipFile(path, "r") as archive:
         infos = archive.infolist()
-        if len(infos) > max_entries:
-            raise ValueError("Archive contains too many entries")
-        names = {info.filename for info in infos}
+        names = _validate_archive(infos, max_entries)
         if path.suffix.lower() == ".cbx":
+            bad_member = archive.testzip()
+            if bad_member is not None:
+                raise ValueError(f"ZIP_INVALID: CRC failed for {bad_member}")
             manifest, pages = _cbx_info(archive, names)
             title = (manifest.get("custom_name") or manifest.get("title")
                      or manifest.get("display_name") or path.stem)
@@ -196,10 +248,11 @@ def get_page(root: Path, comic_id: str, page_number: int, max_entries: int = 200
         raise FileNotFoundError
     with zipfile.ZipFile(path, "r") as archive:
         infos = archive.infolist()
-        if len(infos) > max_entries:
-            raise ValueError("Archive contains too many entries")
-        names = {info.filename for info in infos}
+        names = _validate_archive(infos, max_entries)
         if path.suffix.lower() == ".cbx":
+            bad_member = archive.testzip()
+            if bad_member is not None:
+                raise ValueError(f"ZIP_INVALID: CRC failed for {bad_member}")
             _, pages = _cbx_info(archive, names)
             page = next((p for p in pages if int(p.get("number", 0)) == page_number), None)
             member = page["path"] if page else None
