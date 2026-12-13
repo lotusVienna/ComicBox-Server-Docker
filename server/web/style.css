@@ -951,3 +951,7 @@ body.modal-open{overflow:hidden}
 .admin-queue-tools .danger-action{border:1px solid #70404a;background:#382329;color:#f0a2ad}
 .admin-queue-tools .danger-action:hover:not(:disabled){background:#4a2a33;border-color:#985360}
 .admin-queue-tools .admin-action-button:disabled{opacity:.48;cursor:not-allowed}
+
+/* Scan task feedback must sit clearly below the task-control buttons. */
+#admin-view #scan-message{display:block;margin:12px 0 0;clear:both;}
+#admin-view #scan-empty-state{margin-top:12px;}

@@ -126,3 +126,7 @@
 - Added persistent scan task status and real counters in the existing SQLite database.
 - Added explicit full-scan start and status APIs, duplicate-start protection, progress polling, per-file failure counts, and interrupted-task marking after service restart.
 - Pause/resume/cancel and scan-history UI remain out of scope for this phase.
+
+## Phase 4.3.1 — Scan feedback spacing fix
+- Added explicit top spacing between scan task controls and the scan status/feedback message.
+- Kept the existing scan task layout, control behavior, and message states unchanged.
