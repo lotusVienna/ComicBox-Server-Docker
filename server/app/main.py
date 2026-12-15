@@ -21,6 +21,7 @@ from .config import settings
 from . import security
 from . import log_store
 from . import database_admin
+from . import auth_foundation
 
 # Original Docker-mounted library root; never widen this boundary after UI path changes.
 _CONFIGURED_LIBRARY_MOUNT_ROOT = settings.library_root.resolve()
@@ -817,6 +818,8 @@ def _start_library_refresh(scan_type: str = "full") -> bool:
 @app.on_event("startup")
 def _startup_library_cache() -> None:
     _load_runtime_config()
+    # Phase 6.0: additive auth schema only. This does not enable HTTP authentication.
+    auth_foundation.migrate_auth_schema(settings.database_path)
     _ensure_library_tables(settings.database_path)
     with sqlite3.connect(str(settings.database_path), timeout=10) as db:
         db.execute("UPDATE library_scan_tasks SET status='interrupted',finished_at=?,error='服务重启，扫描任务未完成' WHERE status='running'", (time.time(),))

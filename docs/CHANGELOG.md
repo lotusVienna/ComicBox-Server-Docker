@@ -161,3 +161,10 @@
 - Added 10-job pagination to Online Gallery import queue.
 - Renamed Directory panel and aligned folder icon/name columns.
 - Increased administration typography and established 16px core-text / 14px secondary-text minimums.
+
+
+## 2026-12-15 — Phase 6.0 Authentication Foundation
+- Added additive SQLite auth schema migrations for users, sessions, and audit events.
+- Added Argon2id password hashing and first-administrator CLI initialization.
+- Added CLI auth status, migration, and password recovery commands.
+- HTTP authentication enforcement is intentionally not enabled in this phase.

@@ -9,6 +9,11 @@ ComicBox Web（CBWeb）是漫画库管理与阅读的主要入口，提供漫画
 - **服务间认证**：CBWeb 后端使用 `X-GTB-Service-Token` 调用 GTB API。Service Token 不应暴露给浏览器或写入客户端代码。
 - **管理页面访问**：CBWeb 管理端当前没有应用层管理员登录认证，应限制在可信 LAN / 防火墙范围内。GTB 管理网页使用 GTB 自己的登录系统，并仅允许 LAN 访问。
 
+
+## Authentication foundation (Phase 6.0)
+
+Phase 6.0 adds the SQLite account/session/audit schema, Argon2id password primitives, and an operator-only CLI for initial administrator creation and password recovery. It does **not** yet enforce HTTP login or protect ComicBox routes; full-site authentication is a later phase. See [Authentication Phase 6.0](docs/AUTHENTICATION-PHASE6.0.md).
+
 ## 数据流概览
 
 1. 用户在 CBWeb 的在线画廊导入页面提交画廊 URL。
