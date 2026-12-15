@@ -63,3 +63,12 @@ def test_admin_typography_and_directory_icon_alignment():
 def test_directory_folder_name_font_is_at_least_16px():
     css = (Path(__file__).parents[1] / "web" / "style.css").read_text(encoding="utf-8")
     assert "#admin-view .admin-folder-open span:nth-child(2){font-size:16px" in css
+
+
+def test_admin_navigation_uses_redrawn_svg_icons():
+    root = Path(__file__).parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    css = (root / "web" / "style.css").read_text(encoding="utf-8")
+    assert html.count('class="admin-nav-icon admin-icon-') == 8
+    assert 'admin-nav-icon svg' in css
+    assert 'width:21px;height:21px' in css
