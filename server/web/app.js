@@ -6,6 +6,7 @@
  const error=document.getElementById("auth-error"),submit=document.getElementById("auth-submit");
  const showGate=()=>{gate.hidden=false;document.body.classList.add("auth-required")};
  const hideGate=()=>{gate.hidden=true;document.body.classList.remove("auth-required")};
+ const finishAuthCheck=()=>document.body.classList.remove("auth-checking");
  const showUser=(username)=>{
   const actions=document.querySelector(".top-actions");if(!actions||document.getElementById("auth-user-chip"))return;
   const chip=document.createElement("span");chip.id="auth-user-chip";chip.className="auth-user-chip";chip.textContent=username;
@@ -14,10 +15,11 @@
   actions.prepend(chip,button);
  };
  const loadSession=async()=>{
-  try{const r=await fetch("/api/auth/me",{credentials:"same-origin"});const data=await r.json();
-   if(data.authenticated){csrfToken=data.csrf_token||"";hideGate();showUser(data.user.username);return true}else showGate();
-  }catch{showGate()}
-  return false;
+  try{const r=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});const data=await r.json();
+   if(data.authenticated){csrfToken=data.csrf_token||"";hideGate();showUser(data.user.username);return true}
+   showGate();return false;
+  }catch{showGate();return false}
+  finally{finishAuthCheck()}
  };
  form.addEventListener("submit",async e=>{
   e.preventDefault();error.hidden=true;submit.disabled=true;submit.textContent="正在登录…";
@@ -25,10 +27,11 @@
    body:JSON.stringify({username:document.getElementById("auth-username").value,password:document.getElementById("auth-password").value})});
    const data=await r.json();if(!r.ok)throw new Error(data.detail||"登录失败");
    csrfToken=data.csrf_token||"";document.getElementById("auth-password").value="";hideGate();showUser(data.username);
+   finishAuthCheck();show("library-view");await loadLibrary();
   }catch(err){error.textContent=err.message||"登录失败，请检查账号和密码";error.hidden=false}
   finally{submit.disabled=false;submit.textContent="登录"}
  });
- showGate();window.comicboxAuthReady=loadSession();
+ window.comicboxAuthReady=loadSession();
 })();
 
 const $ = id => document.getElementById(id);

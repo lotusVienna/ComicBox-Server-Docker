@@ -1078,3 +1078,6 @@ body.modal-open{overflow:hidden}
 .auth-user-chip{font-size:13px;color:#c9c3e8;padding:0 8px;white-space:nowrap}
 .auth-logout-button{border:1px solid #454252;border-radius:8px;background:#20212b;color:#d9d5e8;padding:7px 10px;cursor:pointer}
 @media(max-width:520px){.auth-login-card{padding:28px 22px}.auth-gate{padding:16px}}
+
+/* Phase 6.1.1 — keep the app neutral while an existing Session is checked. */
+body.auth-checking::before{content:"正在验证登录状态…";position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 0%,#25223a 0%,#111318 58%);color:#c9c3e8;font-size:14px;letter-spacing:.04em}
