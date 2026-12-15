@@ -1058,3 +1058,23 @@ body.modal-open{overflow:hidden}
  #admin-view .admin-nav button .admin-nav-icon{width:22px;height:22px;flex-basis:22px}
  #admin-view .admin-nav button .admin-nav-icon svg{width:20px;height:20px}
 }
+
+
+/* Phase 6.1 — first-party ComicBox login gate */
+.auth-gate{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#25223a 0%,#111318 58%);color:#f4f2fb}
+.auth-gate[hidden]{display:none}
+.auth-login-card{width:min(100%,410px);padding:38px;border:1px solid #343443;border-radius:20px;background:#191a22;box-shadow:0 24px 80px #0008;display:flex;flex-direction:column;gap:12px}
+.auth-logo{width:58px;height:58px;object-fit:contain;margin:0 auto 4px}
+.auth-eyebrow{text-align:center;color:#a99adf;font-size:11px;letter-spacing:2px;margin:0}
+.auth-login-card h1{text-align:center;font-size:25px;margin:0 0 2px}
+.auth-description{text-align:center;color:#aeb3c1;font-size:14px;margin:0 0 12px}
+.auth-login-card label{font-size:14px;color:#d9dbea;margin-top:5px}
+.auth-login-card input{width:100%;box-sizing:border-box;border:1px solid #3b3e4b;border-radius:9px;background:#11131a;color:#fff;padding:13px 14px;font:inherit;font-size:16px;outline:none}
+.auth-login-card input:focus{border-color:#9b83ed;box-shadow:0 0 0 3px #9b83ed25}
+.auth-login-card button{border:0;border-radius:9px;background:#8064d8;color:white;font-size:16px;font-weight:650;padding:13px;margin-top:10px;cursor:pointer}
+.auth-login-card button:disabled{opacity:.6;cursor:wait}
+.auth-login-card small{text-align:center;color:#8f95a5;font-size:12px;margin-top:5px}
+.auth-error{color:#ffaaa9;background:#4b2228;border:1px solid #77373e;padding:10px;border-radius:8px;font-size:14px;margin:0}
+.auth-user-chip{font-size:13px;color:#c9c3e8;padding:0 8px;white-space:nowrap}
+.auth-logout-button{border:1px solid #454252;border-radius:8px;background:#20212b;color:#d9d5e8;padding:7px 10px;cursor:pointer}
+@media(max-width:520px){.auth-login-card{padding:28px 22px}.auth-gate{padding:16px}}

@@ -1,6 +1,22 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111318"><title>ComicBox</title><link rel="stylesheet" href="/style.css?v=admin-scroll-container-v1.9.4a"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111318"><title>ComicBox</title><link rel="stylesheet" href="/style.css?v=admin-scroll-container-v1.9.4a-auth-phase6.1"></head>
 <body>
+<div id="auth-gate" class="auth-gate" aria-modal="true" role="dialog" aria-labelledby="auth-title">
+  <form id="auth-login-form" class="auth-login-card" autocomplete="on">
+    <img src="/comicbox-logo.png" alt="ComicBox" class="auth-logo">
+    <p class="auth-eyebrow">PRIVATE LIBRARY</p>
+    <h1 id="auth-title">登录 ComicBox</h1>
+    <p class="auth-description">请输入管理员账号和密码以继续。</p>
+    <label for="auth-username">用户名</label>
+    <input id="auth-username" name="username" type="text" autocomplete="username" required maxlength="32" autofocus>
+    <label for="auth-password">密码</label>
+    <input id="auth-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+    <p id="auth-error" class="auth-error" role="alert" hidden></p>
+    <button id="auth-submit" type="submit">登录</button>
+    <small>登录会话空闲 30 分钟后自动失效。</small>
+  </form>
+</div>
+
 <header class="topbar"><button id="global-back" class="global-back-button" type="button" aria-label="返回">返回</button><a class="brand" href="/"><img class="brand-mark" src="/comicbox-logo.png?v=alpha1.13" alt="ComicBox logo"><span>ComicBox</span></a><strong id="desktop-reader-title" class="reader-title desktop-reader-only"></strong><div class="reader-controls desktop-reader-only"><span id="desktop-page-indicator">1 / 1</span><label class="scroll-step-control" title="电脑端每次上下滚动的屏幕比例"><span>滚动</span><input id="desktop-scroll-step" type="range" min="30" max="100" step="1" value="72"><output id="desktop-scroll-step-value">72%</output></label><button id="desktop-fit-toggle" class="reader-button" type="button">适屏</button><button id="desktop-fullscreen" class="reader-button" type="button">全屏</button></div><div class="top-actions"><span id="server-status" class="status"><i></i>读取本地缓存</span><button id="admin-open" class="admin-open-button icon-button header-action-button" type="button" title="后台管理" aria-label="后台管理"><span class="admin-open-icon" aria-hidden="true">▦</span></button><button id="refresh" class="icon-button header-action-button refresh-button" type="button" title="刷新漫画库" aria-label="刷新漫画库"><svg class="refresh-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="refresh-ring" d="M38 19A15 15 0 1 0 39 27"/><path class="refresh-arrow" d="M30 10L39 19L27 20"/></svg></button><button id="folder-menu" class="icon-button header-action-button folder-menu-button" title="打开漫画目录" aria-label="打开漫画目录" aria-expanded="false">☰</button></div></header><div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 <aside id="mobile-folder-drawer" class="mobile-folder-drawer" aria-label="漫画目录" aria-hidden="true">
   <h2>漫画目录</h2>
@@ -262,4 +278,4 @@
     <footer class="admin-picker-footer"><span id="admin-picker-selected">尚未选择目录</span><button id="admin-picker-confirm" class="admin-action-button" type="button" disabled>选择此目录</button></footer>
   </section>
 </div>
-<script src="/app.js?v=system-logs-v1-5.4.2" defer></script></body></html>
+<script src="/app.js?v=system-logs-v1-auth-phase6.1" defer></script></body></html>

@@ -992,6 +992,89 @@ def admin_settings():
     }
 
 
+class AuthLoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
+
+
+_AUTH_LOGIN_FAILURES: dict[str, list[float]] = {}
+_AUTH_LOGIN_LOCK = threading.Lock()
+_AUTH_IDLE_TIMEOUT = 30 * 60
+_AUTH_ABSOLUTE_TIMEOUT = 7 * 24 * 60 * 60
+_AUTH_COOKIE_NAME = "comicbox_session"
+
+
+def _auth_client_ip(request: Request) -> str:
+    # Do not trust arbitrary forwarded headers; use the direct peer address.
+    return request.client.host if request.client else ""
+
+
+def _auth_cookie_secure(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
+    return request.url.scheme == "https" or forwarded == "https"
+
+
+def _auth_current_user(request: Request) -> dict | None:
+    return auth_foundation.get_session_user(
+        settings.database_path, request.cookies.get(_AUTH_COOKIE_NAME),
+        idle_timeout_seconds=_AUTH_IDLE_TIMEOUT,
+    )
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    user = _auth_current_user(request)
+    if not user:
+        return {"authenticated": False}
+    return {"authenticated": True, "user": {"username": user["username"],
+            "role": user["role"], "must_change_password": user["must_change_password"]},
+            "csrf_token": request.cookies.get("comicbox_csrf", "")}
+
+
+@app.post("/api/auth/login")
+def auth_login(payload: AuthLoginRequest, request: Request, response: Response):
+    ip = _auth_client_ip(request)
+    now = time.time()
+    with _AUTH_LOGIN_LOCK:
+        attempts = [stamp for stamp in _AUTH_LOGIN_FAILURES.get(ip, []) if now - stamp < 900]
+        _AUTH_LOGIN_FAILURES[ip] = attempts
+        if len(attempts) >= 10:
+            raise HTTPException(status_code=429, detail="登录尝试过于频繁，请 15 分钟后再试")
+    result = auth_foundation.authenticate_user(
+        settings.database_path, payload.username, payload.password,
+        user_agent=request.headers.get("user-agent", ""), ip_address=ip,
+    )
+    if result is None:
+        with _AUTH_LOGIN_LOCK:
+            _AUTH_LOGIN_FAILURES.setdefault(ip, []).append(now)
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+    user_id, session_token, csrf_token = result
+    with _AUTH_LOGIN_LOCK:
+        _AUTH_LOGIN_FAILURES.pop(ip, None)
+    cookie_options = {"httponly": True, "secure": _auth_cookie_secure(request),
+                      "samesite": "lax", "path": "/", "max_age": _AUTH_ABSOLUTE_TIMEOUT}
+    response.set_cookie(_AUTH_COOKIE_NAME, session_token, **cookie_options)
+    response.set_cookie("comicbox_csrf", csrf_token, httponly=False, **{k:v for k,v in cookie_options.items() if k != "httponly"})
+    return {"ok": True, "user_id": user_id, "username": payload.username.strip(),
+            "csrf_token": csrf_token}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request, response: Response):
+    token = request.cookies.get(_AUTH_COOKIE_NAME)
+    user = _auth_current_user(request)
+    if user and not auth_foundation.verify_csrf_token(
+        user["csrf_token_hash"], request.headers.get("x-csrf-token") or request.cookies.get("comicbox_csrf")
+    ):
+        raise HTTPException(status_code=403, detail="CSRF 验证失败")
+    auth_foundation.revoke_session(settings.database_path, token)
+    response.delete_cookie(_AUTH_COOKIE_NAME, path="/", httponly=True, samesite="lax",
+                           secure=_auth_cookie_secure(request))
+    response.delete_cookie("comicbox_csrf", path="/", samesite="lax",
+                           secure=_auth_cookie_secure(request))
+    return {"ok": True}
+
+
 @app.get("/api/health")
 def health():
     try:

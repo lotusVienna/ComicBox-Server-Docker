@@ -1,3 +1,36 @@
+// Phase 6.1 — login/session UI. API-wide enforcement is introduced in Phase 6.2.
+(() => {
+ const gate=document.getElementById("auth-gate"),form=document.getElementById("auth-login-form");
+ if(!gate||!form)return;
+ let csrfToken="";
+ const error=document.getElementById("auth-error"),submit=document.getElementById("auth-submit");
+ const showGate=()=>{gate.hidden=false;document.body.classList.add("auth-required")};
+ const hideGate=()=>{gate.hidden=true;document.body.classList.remove("auth-required")};
+ const showUser=(username)=>{
+  const actions=document.querySelector(".top-actions");if(!actions||document.getElementById("auth-user-chip"))return;
+  const chip=document.createElement("span");chip.id="auth-user-chip";chip.className="auth-user-chip";chip.textContent=username;
+  const button=document.createElement("button");button.id="auth-logout";button.className="auth-logout-button";button.type="button";button.textContent="退出登录";
+  button.addEventListener("click",async()=>{try{await fetch("/api/auth/logout",{method:"POST",headers:{"X-CSRF-Token":csrfToken}})}finally{location.reload()}});
+  actions.prepend(chip,button);
+ };
+ const loadSession=async()=>{
+  try{const r=await fetch("/api/auth/me",{credentials:"same-origin"});const data=await r.json();
+   if(data.authenticated){csrfToken=data.csrf_token||"";hideGate();showUser(data.user.username);return true}else showGate();
+  }catch{showGate()}
+  return false;
+ };
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();error.hidden=true;submit.disabled=true;submit.textContent="正在登录…";
+  try{const r=await fetch("/api/auth/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({username:document.getElementById("auth-username").value,password:document.getElementById("auth-password").value})});
+   const data=await r.json();if(!r.ok)throw new Error(data.detail||"登录失败");
+   csrfToken=data.csrf_token||"";document.getElementById("auth-password").value="";hideGate();showUser(data.username);
+  }catch(err){error.textContent=err.message||"登录失败，请检查账号和密码";error.hidden=false}
+  finally{submit.disabled=false;submit.textContent="登录"}
+ });
+ showGate();window.comicboxAuthReady=loadSession();
+})();
+
 const $ = id => document.getElementById(id);
 const CACHE_KEY = "comicbox.library.snapshot.v3";
 const SCROLL_KEY = "comicbox.reader.scroll-step.v1";
@@ -764,8 +797,7 @@ $("gtb-disconnect").onclick=async()=>{
 loadGtbConnection().then(()=>loadGalleryState()).catch(()=>{});
 
 // Alpha 1.23: initialize the visible library view state before loading cached or fresh data.
-show("library-view");
-loadLibrary();
+window.comicboxAuthReady?.then(authenticated=>{if(authenticated){show("library-view");loadLibrary()}});
 
 
 (() => {

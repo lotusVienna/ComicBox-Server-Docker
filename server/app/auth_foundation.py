@@ -227,3 +227,72 @@ def create_session_record(database_path: Path, user_id: int, *, lifetime_seconds
                     now + lifetime_seconds, (user_agent or "")[:512], (ip_address or "")[:64]))
     # Return raw values only to the caller; neither raw value is persisted.
     return token, csrf_token
+
+
+def authenticate_user(database_path: Path, username: str, password: str, *,
+                     user_agent: str | None = None, ip_address: str | None = None) -> tuple[int, str, str] | None:
+    """Verify an active account and create a server-side session."""
+    username_value = str(username or "").strip()[:128]
+    now = time.time()
+    with _connect(Path(database_path)) as db:
+        user = db.execute(
+            "SELECT id,username,password_hash,role,is_active FROM users WHERE username=? COLLATE NOCASE",
+            (username_value,),
+        ).fetchone() if username_value else None
+        valid = bool(user and int(user["is_active"]) == 1 and verify_password(user["password_hash"], password))
+        if not valid:
+            db.execute("INSERT INTO auth_logs(username_attempted,event_type,ip_address,user_agent,created_at,details) VALUES(?,?,?,?,?,?)",
+                       (username_value[:32] or None, "login_failed", (ip_address or "")[:64],
+                        (user_agent or "")[:512], now, "Invalid credentials or inactive account"))
+            return None
+        token = secrets.token_urlsafe(32)
+        csrf_token = secrets.token_urlsafe(32)
+        db.execute("INSERT INTO user_sessions(user_id,token_hash,csrf_token_hash,created_at,last_seen_at,expires_at,user_agent,ip_address) VALUES(?,?,?,?,?,?,?,?)",
+                   (user["id"], _token_hash(token), _token_hash(csrf_token), now, now, now + 604800,
+                    (user_agent or "")[:512], (ip_address or "")[:64]))
+        db.execute("UPDATE users SET last_login_at=?,updated_at=? WHERE id=?", (now, now, user["id"]))
+        db.execute("INSERT INTO auth_logs(user_id,username_attempted,event_type,ip_address,user_agent,created_at,details) VALUES(?,?,?,?,?,?,?)",
+                   (user["id"], user["username"], "login_success", (ip_address or "")[:64],
+                    (user_agent or "")[:512], now, "Session created"))
+        return int(user["id"]), token, csrf_token
+
+
+def get_session_user(database_path: Path, token: str | None, *, idle_timeout_seconds: int = 1800) -> dict[str, Any] | None:
+    if not token or len(token) > 256:
+        return None
+    now = time.time()
+    with _connect(Path(database_path)) as db:
+        row = db.execute("""SELECT s.id AS session_id,s.user_id,s.csrf_token_hash,s.last_seen_at,s.expires_at,
+                           u.username,u.role,u.is_active,u.must_change_password
+                           FROM user_sessions s JOIN users u ON u.id=s.user_id
+                           WHERE s.token_hash=? AND s.revoked_at IS NULL""", (_token_hash(token),)).fetchone()
+        if row is None:
+            return None
+        if not row["is_active"] or now >= row["expires_at"] or now - row["last_seen_at"] > idle_timeout_seconds:
+            db.execute("UPDATE user_sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL", (now, row["session_id"]))
+            return None
+        db.execute("UPDATE user_sessions SET last_seen_at=? WHERE id=?", (now, row["session_id"]))
+        return {"session_id": int(row["session_id"]), "user_id": int(row["user_id"]),
+                "username": row["username"], "role": row["role"],
+                "must_change_password": bool(row["must_change_password"]),
+                "csrf_token_hash": row["csrf_token_hash"]}
+
+
+def verify_csrf_token(expected_hash: str, csrf_token: str | None) -> bool:
+    import hmac
+    return bool(csrf_token and len(csrf_token) <= 256 and
+                hmac.compare_digest(expected_hash, _token_hash(csrf_token)))
+
+
+def revoke_session(database_path: Path, token: str | None) -> bool:
+    if not token:
+        return False
+    now = time.time()
+    with _connect(Path(database_path)) as db:
+        cursor = db.execute("UPDATE user_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
+                            (now, _token_hash(token)))
+        if cursor.rowcount:
+            row = db.execute("SELECT user_id FROM user_sessions WHERE token_hash=?", (_token_hash(token),)).fetchone()
+            db.execute("INSERT INTO auth_logs(user_id,event_type,created_at,details) VALUES(?,?,?,?)",
+                       (row["user_id"] if row else None, "logout", now, "Session revoked by user"))
+        return cursor.rowcount > 0

@@ -55,3 +55,14 @@
 - `GTB-2.0-IMPLEMENTATION-STATUS.md` 是较早阶段的管理员认证实施计划/状态记录。
 - 后续 `ADMIN-AUTH-REMOVAL.md` 明确记录已移除 CBWeb 管理员认证。
 - 因此，旧的“管理员认证已实现”描述不应作为当前行为依据。
+
+
+## ComicBox Phase 6.1 — 登录与 Session
+
+- 新增 `/api/auth/login`、`/api/auth/me`、`/api/auth/logout`。
+- 使用服务端 Session，数据库仅保存 Token 摘要。
+- 增加 HttpOnly Session Cookie、CSRF Token、30 分钟空闲超时和 7 天绝对有效期。
+- 增加登录失败审计与基础 IP 限流。
+- 新增全屏登录界面、当前账号显示和退出登录。
+- 登录前不启动漫画库数据加载。
+- 全站业务 API 强制认证仍属于 Phase 6.2，不能将本阶段单独视为完整 API 安全保护。
