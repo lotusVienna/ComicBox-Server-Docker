@@ -19,10 +19,18 @@ def login(client):
 
 def test_library_and_comic_data_require_login(client_auth):
     c=client_auth
-    assert c.get("/api/library").status_code==401
-    assert c.get("/api/comics/example.cbz/pages/1").status_code==401
-    assert c.get("/api/folders/series/cover").status_code==401
-    assert c.get("/api/health").status_code==200
+    library = c.get("/api/library")
+    page = c.get("/api/comics/example.cbz/pages/1")
+    cover = c.get("/api/folders/series/cover")
+    assert library.status_code==401
+    assert page.status_code==401
+    assert cover.status_code==401
+    assert library.headers.get("cache-control") == "private, no-store"
+    assert page.headers.get("cache-control") == "private, no-store"
+    assert cover.headers.get("cache-control") == "private, no-store"
+    health = c.get("/api/health")
+    assert health.status_code==200
+    assert health.headers.get("cache-control") == "private, no-store"
     assert c.get("/").status_code==200
     login(c)
     assert c.get("/api/library").status_code!=401
