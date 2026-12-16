@@ -7,8 +7,29 @@ import zipfile
 from io import BytesIO
 from PIL import Image
 
-def test_health():
+def make_authenticated_client():
+    from app import auth_foundation
+    from app.config import settings
+    db = settings.database_path
+    auth_foundation.migrate_auth_schema(db)
+    status = auth_foundation.get_auth_status(db)
+    if not status.get("administrator_exists"):
+        auth_foundation.create_initial_administrator(db, "test-admin", "correct-horse-battery")
+        username = "test-admin"
+    else:
+        import sqlite3
+        with sqlite3.connect(db) as connection:
+            row = connection.execute("SELECT username FROM users WHERE role='administrator' AND is_active=1 LIMIT 1").fetchone()
+        username = row[0]
     client = TestClient(app)
+    response = client.post("/api/auth/login", json={"username": username, "password": "correct-horse-battery"})
+    assert response.status_code == 200, response.text
+    client.headers.update({"X-CSRF-Token": response.json()["csrf_token"]})
+    return client
+
+
+def test_health():
+    client = make_authenticated_client()
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
@@ -22,7 +43,7 @@ def test_library_and_page_endpoint(tmp_path, monkeypatch):
     # The UUID index must use a writable test-local database, not the server default /data path.
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
-    client = TestClient(app)
+    client = make_authenticated_client()
     import time
     response = client.get("/api/library")
     assert response.status_code == 200
@@ -41,7 +62,7 @@ def test_library_and_page_endpoint(tmp_path, monkeypatch):
 
 
 def test_web_homepage():
-    client = TestClient(app)
+    client = make_authenticated_client()
     response = client.get("/")
     assert response.status_code == 200
     assert "ComicBox" in response.text
@@ -59,7 +80,7 @@ def test_web_homepage():
 
 
 def test_web_assets():
-    client = TestClient(app)
+    client = make_authenticated_client()
     response = client.get("/app.js")
     assert response.status_code == 200
     logo = client.get("/comicbox-logo.png")
@@ -84,7 +105,7 @@ def test_reading_progress_roundtrip(tmp_path, monkeypatch):
         archive.writestr("1.png", image.getvalue())
     monkeypatch.setattr(main.settings, "library_root", tmp_path)
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
-    client = TestClient(app)
+    client = make_authenticated_client()
     saved = client.put("/api/comics/demo.cbz/progress", json={"page": 3})
     assert saved.status_code == 200
     assert saved.json()["page"] == 3
@@ -111,7 +132,7 @@ def test_folder_cover_priority_and_endpoint(tmp_path, monkeypatch):
     assert find_folder_cover(tmp_path, "series").name == "cover.jpg"
     (folder / "cover.jpg").unlink()
     assert find_folder_cover(tmp_path, "series").name == "cover1.webp"
-    client = TestClient(app)
+    client = make_authenticated_client()
     response = client.get("/api/folders/series/cover")
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/webp"
@@ -119,7 +140,7 @@ def test_folder_cover_priority_and_endpoint(tmp_path, monkeypatch):
 
 
 def test_reader_scroll_setting_and_metadata_sorting():
-    client = TestClient(app)
+    client = make_authenticated_client()
     page = client.get("/")
     assert 'id="scroll-step"' in page.text
     script = client.get("/app.js").text
@@ -130,7 +151,7 @@ def test_reader_scroll_setting_and_metadata_sorting():
 
 
 def test_mobile_library_controls():
-    client = TestClient(app)
+    client = make_authenticated_client()
     response = client.get("/")
     assert response.status_code == 200
     html = response.text
@@ -167,7 +188,7 @@ def test_single_cbx_metadata_edit_preserves_identity_index_and_pages(tmp_path, m
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
     monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
     page_bytes = _write_test_cbx(tmp_path / "demo.cbx")
-    client = TestClient(app)
+    client = make_authenticated_client()
     response = client.patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "新标题", "tags": ["测试", "科幻"]}})
     assert response.status_code == 200, response.text
     result = response.json()
@@ -192,7 +213,7 @@ def test_batch_cbx_metadata_edit_only_changes_requested_fields(tmp_path, monkeyp
     monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
     _write_test_cbx(tmp_path / "one.cbx", "11111111-1111-4111-8111-111111111111")
     _write_test_cbx(tmp_path / "two.cbx", "22222222-2222-4222-8222-222222222222")
-    client = TestClient(app)
+    client = make_authenticated_client()
     response = client.post("/api/comics/metadata/batch", json={"comic_ids": ["one.cbx", "two.cbx"], "changes": {"language_iso": "zh-CN"}})
     assert response.status_code == 200, response.text
     assert response.json()["succeeded"] == 2
@@ -209,7 +230,7 @@ def test_metadata_editor_rejects_protected_fields_and_path_traversal(tmp_path, m
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
     monkeypatch.setattr(main.settings, "library_write_root", tmp_path)
     _write_test_cbx(tmp_path / "demo.cbx")
-    client = TestClient(app)
+    client = make_authenticated_client()
     protected = client.patch("/api/comics/demo.cbx/metadata", json={"changes": {"comic_id": "new-id"}})
     assert protected.status_code == 409
     traversal = client.patch("/api/comics/..%2Foutside.cbx/metadata", json={"changes": {"title": "x"}})
@@ -228,7 +249,7 @@ def test_batch_tag_add_and_remove_preserves_other_tags(tmp_path, monkeypatch):
     files["manifest.json"] = __import__("json").dumps(manifest).encode()
     with zipfile.ZipFile(tmp_path / "tagged.cbx", "w") as dst:
         for name, data in files.items(): dst.writestr(name, data)
-    client = TestClient(app)
+    client = make_authenticated_client()
     added = client.post("/api/comics/metadata/batch", json={"comic_ids": ["tagged.cbx"], "changes": {"tags": ["新增标签"]}, "list_operations": {"tags": "add"}})
     assert added.json()["succeeded"] == 1
     removed = client.post("/api/comics/metadata/batch", json={"comic_ids": ["tagged.cbx"], "changes": {"tags": ["待移除"]}, "list_operations": {"tags": "remove"}})
@@ -243,7 +264,7 @@ def test_metadata_edit_requires_explicit_write_mount(tmp_path, monkeypatch):
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
     monkeypatch.setattr(main.settings, "library_write_root", None)
     _write_test_cbx(tmp_path / "demo.cbx")
-    response = TestClient(app).patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "No write"}})
+    response = make_authenticated_client().patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "No write"}})
     assert response.status_code == 503
     assert "只读模式" in response.json()["detail"]
 
@@ -257,20 +278,20 @@ def test_metadata_edit_rejects_mismatched_write_mount(tmp_path, monkeypatch):
     monkeypatch.setattr(main.settings, "database_path", tmp_path / "comicbox-test.sqlite3")
     _write_test_cbx(library / "demo.cbx")
     _write_test_cbx(write_mount / "demo.cbx", "33333333-3333-4333-8333-333333333333")
-    response = TestClient(app).patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "Nope"}})
+    response = make_authenticated_client().patch("/api/comics/demo.cbx/metadata", json={"changes": {"title": "Nope"}})
     assert response.status_code == 409
     with zipfile.ZipFile(library / "demo.cbx") as archive:
         assert __import__("json").loads(archive.read("manifest.json"))["title"] == "Original title"
 
 def test_admin_gtb_connection_api_has_no_comicbox_admin_login_gate():
     # CB Server does not create or require a separate administrator session.
-    response = TestClient(app).get("/api/admin/gtb/connection")
+    response = make_authenticated_client().get("/api/admin/gtb/connection")
     assert response.status_code == 200
     assert response.json()["paired"] is False
 
     # The obsolete login endpoints are no longer part of the application.
-    assert TestClient(app).get("/api/admin/auth/status").status_code == 404
-    assert TestClient(app).post("/api/admin/auth/login", json={"password": "anything"}).status_code in (404, 405)
+    assert make_authenticated_client().get("/api/admin/auth/status").status_code == 404
+    assert make_authenticated_client().post("/api/admin/auth/login", json={"password": "anything"}).status_code in (404, 405)
 
 
 
@@ -281,7 +302,7 @@ def test_admin_scan_status_uses_real_database_count(tmp_path, monkeypatch):
     with __import__("sqlite3").connect(str(main.settings.database_path)) as db:
         db.execute("INSERT INTO library_cache(comic_path,payload,file_mtime,file_size,updated_at) VALUES(?,?,?,?,?)",
                    ("sample.cbz", '{"title":"sample"}', 1, 10, 1))
-    response = TestClient(app).get("/api/admin/scan/status")
+    response = make_authenticated_client().get("/api/admin/scan/status")
     assert response.status_code == 200
     assert response.json()["indexed_count"] == 1
     assert "task" in response.json()
@@ -302,6 +323,27 @@ def test_full_scan_tracks_real_progress_and_file_failures(tmp_path, monkeypatch)
     import zipfile
     from io import BytesIO
     from PIL import Image
+
+def make_authenticated_client():
+    from app import auth_foundation
+    from app.config import settings
+    db = settings.database_path
+    auth_foundation.migrate_auth_schema(db)
+    status = auth_foundation.get_auth_status(db)
+    if not status.get("administrator_exists"):
+        auth_foundation.create_initial_administrator(db, "test-admin", "correct-horse-battery")
+        username = "test-admin"
+    else:
+        import sqlite3
+        with sqlite3.connect(db) as connection:
+            row = connection.execute("SELECT username FROM users WHERE role='administrator' AND is_active=1 LIMIT 1").fetchone()
+        username = row[0]
+    client = TestClient(app)
+    response = client.post("/api/auth/login", json={"username": username, "password": "correct-horse-battery"})
+    assert response.status_code == 200, response.text
+    client.headers.update({"X-CSRF-Token": response.json()["csrf_token"]})
+    return client
+
     image = BytesIO()
     Image.new("RGB", (8, 8), "purple").save(image, "PNG")
     with zipfile.ZipFile(tmp_path / "valid.cbz", "w") as archive:
@@ -312,7 +354,7 @@ def test_full_scan_tracks_real_progress_and_file_failures(tmp_path, monkeypatch)
     monkeypatch.setattr(main.settings, "database_path", db_path)
     main._ensure_library_tables(db_path)
     main._refresh_library_snapshot()
-    status = TestClient(app).get("/api/admin/scan/status").json()
+    status = make_authenticated_client().get("/api/admin/scan/status").json()
     assert status["task"]["status"] == "completed"
     assert status["task"]["total"] == 2
     assert status["task"]["processed"] == 2
@@ -326,7 +368,7 @@ def test_full_scan_tracks_real_progress_and_file_failures(tmp_path, monkeypatch)
 def test_scan_control_endpoints_reject_when_no_task_running():
     from fastapi.testclient import TestClient
     from app.main import app
-    client = TestClient(app)
+    client = make_authenticated_client()
     assert client.post('/api/admin/scan/pause').status_code == 409
     assert client.post('/api/admin/scan/resume').status_code == 409
     assert client.post('/api/admin/scan/cancel').status_code == 409
@@ -432,7 +474,7 @@ def test_admin_directories_returns_real_directories_and_direct_comic_counts(tmp_
     monkeypatch.setattr(main, "_CONFIGURED_LIBRARY_MOUNT_ROOT", root.resolve())
     monkeypatch.setattr(main.settings, "library_root", root.resolve())
 
-    response = TestClient(app).get("/api/admin/directories")
+    response = make_authenticated_client().get("/api/admin/directories")
     assert response.status_code == 200
     data = response.json()
     assert data["current"] == str(root.resolve())
@@ -448,12 +490,12 @@ def test_admin_directories_returns_real_directories_and_direct_comic_counts(tmp_
     assert data["directories"][0]["recursive_comic_count"] == 2
     assert data["directories"][0]["archive_bytes"] == len(b"not scanned; directory listing only") + len(b"placeholder")
 
-    nested = TestClient(app).get("/api/admin/directories", params={"path": str(root / "Series A")})
+    nested = make_authenticated_client().get("/api/admin/directories", params={"path": str(root / "Series A")})
     assert nested.status_code == 200
     assert nested.json()["comic_count"] == 1
     assert nested.json()["directories"][0]["name"] == "Volumes"
 
-    forbidden = TestClient(app).get("/api/admin/directories", params={"path": str(outside)})
+    forbidden = make_authenticated_client().get("/api/admin/directories", params={"path": str(outside)})
     assert forbidden.status_code == 400
 
 
@@ -476,7 +518,7 @@ def test_directory_search_sort_storage_and_index_status(tmp_path, monkeypatch):
             "INSERT INTO library_cache(comic_path,payload,file_mtime,file_size,updated_at) VALUES(?,?,?,?,?)",
             ("large/one.cbz", "{}", 0, 100, time.time())
         )
-    response = TestClient(app).get("/api/admin/directories")
+    response = make_authenticated_client().get("/api/admin/directories")
     assert response.status_code == 200
     data = response.json()
     large = next(item for item in data["directories"] if item["name"] == "large")

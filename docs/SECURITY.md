@@ -49,3 +49,12 @@
 - 浏览器不直接持有 GTB Service Token。
 - GTB 管理网页仅限 LAN。
 - CBWeb 管理端仅限可信 LAN 或等效访问控制。
+
+
+## Phase 6.2 API authentication enforcement
+
+- All `/api/*` endpoints require a valid ComicBox server-side session except `/api/health`, `/api/auth/login`, and `/api/auth/me`.
+- All `/api/admin/*` endpoints additionally require the `administrator` role.
+- State-changing API methods require a session-bound `X-CSRF-Token`.
+- Public static assets are intentionally available so the login screen can load before authentication.
+- GTB service-to-service requests continue to use the independent `X-GTB-Service-Token`; browser sessions are not a replacement.

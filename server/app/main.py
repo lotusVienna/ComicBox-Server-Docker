@@ -232,6 +232,29 @@ def _record_log(level: str, category: str, event: str, message: str, source: str
 
 
 @app.middleware("http")
+async def _enforce_api_authentication(request: Request, call_next):
+    """Protect application APIs while leaving login bootstrap and health public."""
+    path = request.url.path
+    if not path.startswith("/api/"):
+        return await call_next(request)
+    if path in {"/api/health", "/api/auth/login", "/api/auth/me"}:
+        return await call_next(request)
+    user = _auth_current_user(request)
+    if not user:
+        return Response(content='{"detail":"需要登录后才能访问"}', status_code=401,
+                        media_type="application/json", headers={"Cache-Control":"no-store"})
+    if path.startswith("/api/admin/") and user.get("role") != "administrator":
+        return Response(content='{"detail":"没有执行此操作的权限"}', status_code=403,
+                        media_type="application/json", headers={"Cache-Control":"no-store"})
+    if request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+        csrf_header = request.headers.get("x-csrf-token")
+        if not auth_foundation.verify_csrf_token(user["csrf_token_hash"], csrf_header):
+            return Response(content='{"detail":"CSRF 验证失败"}', status_code=403,
+                            media_type="application/json", headers={"Cache-Control":"no-store"})
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def _log_server_errors(request: Request, call_next):
     try:
         response = await call_next(request)

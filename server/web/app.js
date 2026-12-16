@@ -1,3 +1,22 @@
+// Phase 6.2: attach the readable CSRF cookie to same-origin state-changing API requests.
+(() => {
+ const originalFetch=window.fetch.bind(window);
+ window.fetch=(input,init={})=>{
+  const url=typeof input==="string"?input:(input&&input.url)||"";
+  const method=String(init.method||(input&&input.method)||"GET").toUpperCase();
+  if(url.startsWith("/api/")&&!["GET","HEAD","OPTIONS"].includes(method)&&!url.startsWith("/api/auth/login")){
+   const cookie=document.cookie.split("; ").find(x=>x.startsWith("comicbox_csrf="));
+   const token=cookie?decodeURIComponent(cookie.slice("comicbox_csrf=".length)):"";
+   if(token){
+    const headers=new Headers(init.headers||(input instanceof Request?input.headers:undefined));
+    headers.set("X-CSRF-Token",token);
+    init={...init,headers,credentials:init.credentials||"same-origin"};
+   }
+  }
+  return originalFetch(input,init);
+ };
+})();
+
 // Phase 6.1 — login/session UI. API-wide enforcement is introduced in Phase 6.2.
 (() => {
  const gate=document.getElementById("auth-gate"),form=document.getElementById("auth-login-form");

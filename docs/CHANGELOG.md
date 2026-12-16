@@ -168,3 +168,10 @@
 - Added Argon2id password hashing and first-administrator CLI initialization.
 - Added CLI auth status, migration, and password recovery commands.
 - HTTP authentication enforcement is intentionally not enabled in this phase.
+
+## Phase 6.2.0 — 全站 API 认证保护
+- Require active Session for application APIs except health and authentication bootstrap endpoints.
+- Restrict `/api/admin/*` to administrator role.
+- Require session-bound CSRF tokens for state-changing API methods.
+- Automatically attach CSRF tokens to same-origin frontend mutations.
+- Keep GTB Service Token independent.
